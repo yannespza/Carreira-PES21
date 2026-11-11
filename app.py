@@ -142,6 +142,9 @@ def config_status():
 def preparar_config():
     """PC novo: preenche sozinho o que conseguir achar e grava. O que faltar, a tela de configuração pede."""
     mudou = False
+    if 'tecnico_nome' not in CFG and CFG.get('pasta_jogo'):
+        # instalação antiga (antes do nome ser configurável): o nome era fixo
+        CFG['tecnico_nome'] = 'Técnico'; mudou = True
     if not CFG.get('pasta_logos'):
         CFG['pasta_logos'] = os.path.join(APP_DIR, 'Logos')
         os.makedirs(CFG['pasta_logos'], exist_ok=True)
