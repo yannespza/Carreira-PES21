@@ -761,3 +761,8 @@ VERSÃO 4.15.0 · moral de verdade no jogo (setas) e o app aplicando sozinho
 - Depois que o app grava, volte ao menu do PES e carregue a carreira de novo para valer (não salve antes).
 - Espaço de teste, Departamento médico: botão "Teste de nomes de lesão" (manda 16 mensagens do médico com códigos
   diferentes para descobrir o nome de cada lesão no jogo).
+
+VERSÃO 4.15.1 · correções da revisão
+- Carreira do técnico: o quadro do mercado de técnicos (propostas de outros clubes) não aparecia — outra parte da
+  tela usava o mesmo nome por dentro e apagava ele. Corrigido.
+- Tirada uma função repetida da tela (iniciais dos nomes) que podia travar com nome vazio.
