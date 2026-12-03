@@ -423,7 +423,7 @@ def limpar(img: Image.Image, itens, manter=()):
             zx0, zy0, zx1, zy1 = zona_de((x0 + x1) // 2, (y0 + y1) // 2)
             # anel: faixa de tecido em volta da caixa (fora dela), usada para escolher a melhor cópia
             R = 8
-            alvo, loc_, anel = None, None, None
+            alvo, anel = None, None
             X0, Y0, X1, Y1 = max(0, x0 - R), max(0, y0 - R), min(W, x1 + R), min(H, y1 + R)
             x0, y0, x1, y1, xo, yo = X0, Y0, X1, Y1, x0 - X0, y0 - Y0
             h, w = y1 - y0, x1 - x0

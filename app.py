@@ -226,6 +226,31 @@ def foto_jogador(pid):
     return None
 
 
+def _trocar_nomes(o, nome_de):
+    """Troca "Jogador <id>" pelo nome do jogador em todos os textos guardados (só valores, não chaves)."""
+    n = 0
+
+    def tr(txt):
+        def f(m):
+            nonlocal n
+            nm = nome_de(int(m.group(1)))
+            if nm:
+                n += 1
+                return nm
+            return m.group(0)
+        return re.sub(r'\bJogador (\d{3,7})\b', f, txt)
+    def anda(x):
+        if isinstance(x, dict):
+            for k, v in x.items():
+                x[k] = tr(v) if isinstance(v, str) else anda(v)
+        elif isinstance(x, list):
+            for i, v in enumerate(x):
+                x[i] = tr(v) if isinstance(v, str) else anda(v)
+        return x
+    anda(o)
+    return n
+
+
 def team_names():
     names = {}
     p = os.path.join(CFG.get('pasta_jogo', ''), 'GOGOSZ', 'kitserver', 'map.txt')
@@ -1017,6 +1042,7 @@ class App:
             try:
                 nm_save = savedata.nomes_clubes(bytes(car.sf.data))
                 nomes_c = {**{k: v.title() for k, v in nm_save.items()}, **self.names}
+                self.nomes_clubes_save = nomes_c
                 self.campeonatos, st['proximos'] = campeonatos.ler(bytes(car.sf.data), car.team_id or self.tid(),
                                                                    nomes_c, self.mapa)
             except Exception:
@@ -1230,7 +1256,24 @@ class App:
                     g.semana(d, self.elenco, mu)
                     vestiario.semana(st, d, self.elenco, mu)
                     g.revisao_anual(self.engine, mu, d)
-            g.elenco_mudou(self.elenco, car.money(), st.get('data'))
+            try:
+                d_ = bytes(car.sf.data)
+                hist = savedata.historico_transferencias(d_)
+                nj = savedata.nomes_jogadores(os.path.join(os.path.dirname(car.path), 'EDIT00000000'))
+                if nj and st.get('nomes_corrigidos') != 1:
+                    # textos guardados antes da 4.9.8 (nomes com acento) ficaram como "Jogador 60168"
+                    st['nomes_corrigidos'] = 1
+                    n_fix = _trocar_nomes(st, lambda i: (nj.get(i) or {}).get('nome'))
+                    if n_fix:
+                        log('nomes de jogadores corrigidos em textos antigos:', n_fix)
+                self.negocios_save = savedata.negociacoes(d_, self.tid())
+                for n_ in self.negocios_save:
+                    n_['nome'] = (nj.get(n_['id']) or {}).get('nome') or f"Jogador {n_['id']}"
+                g.negocios_lidos(self.negocios_save, hist, st.get('data'))
+            except Exception:
+                hist = None
+                log(traceback.format_exc())
+            g.elenco_mudou(self.elenco, st.get('data'), hist)
         except Exception:
             log(traceback.format_exc())
 
@@ -1680,6 +1723,8 @@ class App:
                 k = cont.get(j['id']) or {}
                 if k:
                     j['salario'], j['rescisao'] = k['salario'], k['rescisao']
+                    if k.get('fim'):        # o save está sempre em dia; os "Dados do time" só quando salvos no jogo
+                        j['contrato_ate'] = k['fim']
             jr = []
             todos = jogadores.juniores(d)
             cgj_atual = {x['id']: x['cgj'] for x in todos}
@@ -2015,6 +2060,12 @@ class App:
                 return None
         return open(p, 'rb').read()
 
+    def _nome_clube(self, tid):
+        if tid is None:
+            return ''
+        nm = (getattr(self, 'nomes_clubes_save', None) or {}).get(tid) or (self.names or {}).get(tid) or ''
+        return nm if any(c.islower() for c in nm) else nm.title()
+
     def gestao_view(self):
         st = self.state or {}
         g = st.get('gestao') or {}
@@ -2023,7 +2074,13 @@ class App:
         for e in g.get('eventos', [])[-20:][::-1]:
             evs.append({**e, 'ativo': bool(hoje and sim.s2d(e['data']) <= hoje < sim.s2d(e['volta']))})
         return {'coletivas': g.get('coletivas', [])[-8:][::-1], 'eventos': evs,
-                'transferencias': g.get('transferencias', [])[-60:][::-1], 'prancheta': g.get('prancheta', {}),
+                'transferencias': [{**t, 'clube_nome': self._nome_clube(t.get('clube'))}
+                                   for t in g.get('transferencias', [])[-60:][::-1]],
+                'negocios': [{**n, 'compra': n.get('para') == self.tid(),
+                              'clube_nome': self._nome_clube(n['de'] if n.get('para') == self.tid() else n['para'])}
+                             for n in (g.get('negocios') or {}).values()
+                             if n.get('etapa') in ('negociando', 'acertado') and n.get('visto') == st.get('data')],
+                'prancheta': g.get('prancheta', {}),
                 'revisoes': g.get('revisoes', [])[-5:][::-1],
                 'rostos': tecnico.listar(os.path.join(DATA, 'tecnico')), 'cena': cena.disponiveis(DATA),
                 'tecnico_nome': CFG.get('tecnico_nome') or 'Técnico'}
@@ -2259,7 +2316,7 @@ class App:
         self.status['aviso'] = (' e '.join(partes) + '. No jogo, volte ao menu principal e carregue a carreira de novo '
                                 'para o valor aparecer. Não salve antes de recarregar.')
         self.state['aviso_recarregar'] = True
-        log('crédito aplicado no save:', total, 'backup', bk)
+        log('dinheiro gravado no save:', '; '.join(partes), '| backup', bk)
 
     # ----- uniformes -----
     def contratos_visiveis(self):

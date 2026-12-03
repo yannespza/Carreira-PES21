@@ -20,7 +20,6 @@ def gerar(f, r, ja_usadas=()):
             return
         out.append((q, ans, jog, chave))
 
-    adv = f.get('adv', 'o adversário')
     # artilheiro do jogo
     for g in (f.get('nossos_gols') or [])[:1]:
         n = g['nome']

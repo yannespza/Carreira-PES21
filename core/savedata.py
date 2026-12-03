@@ -42,31 +42,35 @@ BONUS = ('bonus_bilheteria', 'bonus_produtos', 'bonus_favorito')
 
 def contratos_clube(data: bytes, pids):
     """Tabela de contratos do clube: {id: {'salario': euros/ano, 'rescisao': euros}}. Registros de 48 bytes
-    (id, salário em €100, taxa de rescisão em €100...), quase na ordem do elenco: jogador recém-chegado entra
-    no meio. Acha o começo pelos dois primeiros do elenco e lê enquanto os ids forem do clube."""
-    pids = [p for p in pids if p]
-    if len(pids) < 3:
+    (nº de registro, id, salário em €100, taxa de rescisão em €100, fim do contrato...), em ordem própria do
+    jogo (recém-chegado entra no meio). Acha a tabela por três ids do clube seguidos a cada 48 bytes, em
+    qualquer alinhamento, sem depender da ordem da lista recebida."""
+    alvo = {p for p in pids if p}
+    if len(alvo) < 3:
         return {}
-    alvo = set(pids)
-    b0, b1 = struct.pack('<I', pids[0]), struct.pack('<I', pids[1])
-    q = data.find(b0)
-    while q != -1:
-        if data[q + 48:q + 52] == b1 or data[q + 96:q + 100] == b1:
-            # volta até o começo da tabela (pode haver ids do clube antes do primeiro do elenco)
-            while q >= 48 and struct.unpack_from('<I', data, q - 48)[0] in alvo:
-                q -= 48
+    lista = np.array(sorted(alvo), dtype=np.uint32)
+    melhor = {}
+    for c in (0, 2, 1, 3):
+        a = np.frombuffer(data, '<u4', (len(data) - c) // 4, c)
+        m = np.isin(a, lista)
+        vistos = set()
+        for k in np.nonzero(m[:-24] & m[12:-12] & m[24:])[0].tolist():
+            if k in vistos:
+                continue
+            while k >= 12 and m[k - 12]:
+                k -= 12
             out = {}
-            o = q
-            while o + 12 <= len(data) and len(out) < len(alvo):
-                pid = struct.unpack_from('<I', data, o)[0]
-                if pid not in alvo:
-                    break
-                out[pid] = {'salario': struct.unpack_from('<I', data, o + 4)[0] * UNIT,
-                            'rescisao': struct.unpack_from('<I', data, o + 8)[0] * UNIT}
-                o += 48
-            return out
-        q = data.find(b0, q + 1)
-    return {}
+            # segue pelo formato do registro (fim do contrato em +12), não só pelos ids do elenco: a tabela
+            # tem no meio jogadores já contratados que ainda não chegaram, emprestados etc.
+            while k + 3 < len(a) and (m[k] or (0 < a[k] < 2_000_000 and _data_cod(int(a[k + 3])))):
+                vistos.add(k)
+                if m[k]:
+                    out.setdefault(int(a[k]), {'salario': int(a[k + 1]) * UNIT, 'rescisao': int(a[k + 2]) * UNIT,
+                                               'fim': _data_cod(int(a[k + 3]))})
+                k += 12
+            if len(out) > len(melhor):     # a tabela de contratos é a sequência mais longa
+                melhor = out
+    return melhor
 
 
 ENERGIA_PASSO = 12   # registro: id do jogador (u32), energia (u8, 255 = 100%), marca (u8), 0 (u16), número (u32)
@@ -459,6 +463,83 @@ def nomes_clubes(data: bytes):
                 out[tid] = m.group(2).decode('utf-8')
             except UnicodeDecodeError:
                 pass
+    return out
+
+
+# ---------------------------------------------------------------- negócios de transferência
+# Clube no save: (id do clube << 14) | código, às vezes com marcas nos 2 bits de cima; 0xFFFFFFFF = sem clube.
+def _clube_cod(x):
+    return None if x == 0xFFFFFFFF else (x & 0x3FFFFFFF) >> 14
+
+
+def _data_cod(x):
+    """Data no save: ano u16, mês u8, dia u8 ('ea 07 08 1f' = 2026-08-31). None se não for data."""
+    y, m, d = x & 0xFFFF, (x >> 16) & 0xFF, x >> 24
+    return f'{y}-{m:02d}-{d:02d}' if 2000 <= y <= 2060 and 1 <= m <= 12 and 1 <= d <= 31 else None
+
+
+ETAPA_NEGOCIO = {2: 'negociando', 4: 'acertado', 5: 'concluido'}
+
+
+def negociacoes(data: bytes, team_id=None):
+    """Negócios do clube do usuário (tabela de registros de 60 bytes, conferida em 22/11 com Maxi Gómez,
+    Ángel Correa, Lucas Ramon e a venda do Figueiredo):
+      +2 vaga (u16, 0xFFFF = vazia) | +6 clube de destino | +10 etapa (2 negociando, 4 acertado e esperando
+      a janela, 5 concluído) | +14 data em que o jogador muda de clube | +20 8 bytes 0xFF | +30 clube de origem |
+      +34 nº de registro | +38 id do jogador | +42 valor em €100 | +46 valor (cópia) | +50 ff ff 00 00 ff ff.
+    O jogo desconta o dinheiro no dia em que o negócio é fechado (etapa 4) e o jogador só chega na janela;
+    depois da janela o registro costuma sumir, por isso o app guarda o valor enquanto ele aparece."""
+    out = []
+    for m in re.finditer(rb'\xff{8}[\x00-\xff]{22}\xff\xff\x00\x00\xff\xff', data):
+        r = m.start() - 20
+        if r < 0 or struct.unpack_from('<H', data, r + 2)[0] == 0xFFFF:
+            continue
+        para = _clube_cod(struct.unpack_from('<I', data, r + 6)[0])
+        de, nreg, pid, valor = struct.unpack_from('<4I', data, r + 30)
+        de = _clube_cod(de)
+        etapa = data[r + 10]
+        if not (0 < pid < 2_000_000) or valor > 50_000_000 or etapa not in ETAPA_NEGOCIO:
+            continue
+        if team_id is not None and team_id not in (para, de):
+            continue
+        out.append({'id': pid, 'para': para, 'de': de, 'valor': valor * UNIT, 'etapa': ETAPA_NEGOCIO[etapa],
+                    'data': _data_cod(struct.unpack_from('<I', data, r + 14)[0])})
+    return out
+
+
+def historico_transferencias(data: bytes):
+    """Histórico geral de transferências da carreira (todos os clubes, as ~100 mais recentes), registros de
+    36 bytes: nº de registro | id do jogador | clube de destino | clube de origem (0xFFFFFFFF = sem clube) |
+    tipo | valor em €100 | data | marca (0/1) | 4 bytes. Achado pela sequência de datas a cada 36 bytes."""
+    import numpy as np
+    melhor = []
+    for c in (0, 2):
+        n = (len(data) - c) // 4
+        a = np.frombuffer(data, '<u4', n, c)
+        y, mes, dia = a & 0xFFFF, (a >> 16) & 0xFF, a >> 24
+        dt_ok = (y >= 2000) & (y <= 2060) & (mes >= 1) & (mes <= 12) & (dia >= 1) & (dia <= 31)
+        k = np.arange(n - 9)
+        v = dt_ok[k + 6] & (a[k + 4] < 16) & (a[k + 7] <= 1) & (a[k + 1] > 0)
+        boas = np.nonzero(v[:-27] & v[9:-18] & v[18:-9] & v[27:])[0]
+        if not len(boas):
+            continue
+        # a maior sequência de registros seguidos
+        vs = set(boas.tolist())
+        for ini in boas:
+            ini = int(ini)
+            if ini - 9 in vs:
+                continue
+            fim = ini
+            while fim < len(v) and v[fim]:
+                fim += 9
+            if (fim - ini) // 9 > len(melhor):
+                melhor = [(c, i) for i in range(ini, fim, 9)]
+    out = []
+    for c, i in melhor:
+        o = c + i * 4
+        _n, pid, para, de, _t, valor, dt_, _m = struct.unpack_from('<8I', data, o)
+        out.append({'id': pid & 0x3FFFFFFF, 'para': _clube_cod(para), 'de': _clube_cod(de),
+                    'valor': valor * UNIT, 'data': _data_cod(dt_)})
     return out
 
 

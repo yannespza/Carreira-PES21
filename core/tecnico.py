@@ -178,7 +178,6 @@ def vestir(recorte: Image.Image, cor1, cor2='#ffffff', escudo=None, patro=None):
     a[..., :3] = a[..., :3] * (1 - mk) + pint * mk
     out = Image.fromarray(np.clip(a, 0, 255).astype(np.uint8), 'RGBA')
     # friso da segunda cor do pescoço até os ombros (gola de agasalho)
-    dr = ImageDraw.Draw(out)
     cx = (face_x0 + face_x1) / 2
     lw = max(3, W // 70)
     gola = Image.new('L', out.size, 0)

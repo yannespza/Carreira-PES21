@@ -389,33 +389,100 @@ class Gestao:
         return None
 
     # ---------- chegadas e saídas do elenco ----------
-    def elenco_mudou(self, elenco, dinheiro, data):
-        """Compara com a última leitura: ids novos são chegadas, ids que sumiram são saídas.
-        O valor é estimado pela diferença do orçamento de transferências entre as duas leituras."""
+    def negocios_lidos(self, negocios, historico, data):
+        """Guarda o valor de cada negócio do clube enquanto ele aparece no save (o jogo apaga o registro
+        depois da janela) e acerta as transferências já anotadas com o valor que o jogo registrou."""
+        nb = self.g.setdefault('negocios', {})
+        vistos = set()
+        fs = self.s.get('fin_saves') or []
+        for n in negocios or []:
+            k = str(n['id'])
+            vistos.add(k)
+            ant = nb.get(k) or {}
+            if n['etapa'] in ('acertado', 'concluido') and ant.get('etapa') not in ('acertado', 'concluido') \
+                    and fs and fs[-1].get('ate') == data:
+                # o jogo desconta/credita o dinheiro no dia em que o negócio fecha: explica a mudança em Finanças
+                fs[-1].setdefault('negocios', []).append({'nome': n.get('nome') or f"Jogador {n['id']}", 'valor': n['valor'],
+                                                         'compra': n.get('para') == self.team_id})
+            nb[k] = {**ant, **n, 'visto': data}
+        # negócios em andamento que sumiram sem acontecer: fica só o que foi concluído ou acertado
+        for k in list(nb):
+            if k not in vistos and nb[k].get('etapa') == 'negociando':
+                nb.pop(k)
+        if len(nb) > 120:
+            for k in sorted(nb, key=lambda k: nb[k].get('visto') or '')[:len(nb) - 120]:
+                nb.pop(k)
+        self._acertar_valores(historico)
+
+    def _valor_save(self, pid, tipo, historico=None):
+        """Valor do negócio pelo save: tabela de negócios guardada, senão o histórico geral do jogo."""
+        meu = self.team_id
+        n = (self.g.get('negocios') or {}).get(str(pid))
+        if n and n.get('etapa') in ('acertado', 'concluido') and (n.get('para') == meu) == (tipo == 'chegada'):
+            return n
+        for h in reversed(historico or []):
+            if h['id'] == pid and (h['para'] == meu if tipo == 'chegada' else h['de'] == meu):
+                return h
+        return None
+
+    # negócios lidos pelo Claude num save de antes da janela (o jogo já apagou o registro do save atual)
+    NEGOCIOS_LIDOS = {
+        '20261113205512': {     # Liga Master 07 (Palmeiras): janela de 01/01/2027, save de 21/11
+            '125160': {'id': 125160, 'para': 137, 'de': 1255, 'valor': 490_000, 'etapa': 'concluido', 'data': '2027-01-01'},
+            '401152': {'id': 401152, 'para': 1208, 'de': 137, 'valor': 520_000, 'etapa': 'concluido', 'data': '2027-01-01'},
+        },
+    }
+
+    def _acertar_valores(self, historico):
+        nomes = self.g.get('elenco_nomes') or {}
+        nb = self.g.setdefault('negocios', {})
+        for k, n in self.NEGOCIOS_LIDOS.get(str(self.s.get('carreira_id')), {}).items():
+            nb.setdefault(k, dict(n))
+        trs = self.g.get('transferencias') or []
+        antigos = {}
+        for t in trs:
+            if t.get('fonte') is None and 'aprox' not in t:
+                antigos[t['data']] = antigos.get(t['data'], 0) + 1
+        for t in trs:
+            if str(t.get('nome', '')).startswith('Jogador ') and nomes.get(str(t['id'])):
+                t['nome'] = nomes[str(t['id'])]
+            if t.get('fonte') == 'save':
+                continue
+            if t.get('fonte') is None and 'aprox' not in t:
+                # anotação antiga: o valor era a variação do orçamento dividida entre todos os que entraram e
+                # saíram na mesma leitura (dava o mesmo valor para todos). Só vale como estimativa quando foi
+                # um único jogador naquele dia.
+                if t.get('valor') is not None and antigos.get(t['data']) == 1:
+                    t['valor'], t['aprox'] = abs(t['valor']), True
+                else:
+                    t['valor'], t['aprox'] = None, False
+            v = self._valor_save(t['id'], t['tipo'], historico)
+            if v:
+                t.update(valor=v['valor'], fonte='save', clube=v.get('de') if t['tipo'] == 'chegada' else v.get('para'))
+
+    def elenco_mudou(self, elenco, data, historico=None):
+        """Compara com a última leitura: ids novos são chegadas, ids que sumiram são saídas. O valor vem do
+        próprio save (negócios guardados pelo app ou histórico de transferências do jogo); se o jogo não
+        registrou o negócio (jogador da base, fim de contrato, dispensa), fica sem valor."""
         ids = [j['id'] for j in elenco]
         ant = self.g.get('elenco_ids')
         nomes = {j['id']: j['nome'] for j in elenco}
         nomes.update(self.g.get('elenco_nomes', {}) and {int(k): v for k, v in self.g['elenco_nomes'].items()
                                                           if int(k) not in nomes})
-        orc = (dinheiro or {}).get('orc_transf')
         if ant is not None and ids:
-            chegou = [i for i in ids if i not in ant]
-            saiu = [i for i in ant if i not in ids]
-            if chegou or saiu:
-                diff = None
-                if orc is not None and self.g.get('elenco_orc') is not None:
-                    diff = orc - self.g['elenco_orc']
-                n = len(chegou) + len(saiu)
-                for i in chegou:
-                    self.g['transferencias'].append({'data': data, 'tipo': 'chegada', 'id': i, 'nome': nomes.get(i, f'Jogador {i}'),
-                                                     'valor': (diff / n if diff is not None and diff < 0 else None)})
-                for i in saiu:
-                    self.g['transferencias'].append({'data': data, 'tipo': 'saida', 'id': i, 'nome': nomes.get(i, f'Jogador {i}'),
-                                                     'valor': (diff / n if diff is not None and diff > 0 else None)})
-                self.g['transferencias'] = self.g['transferencias'][-200:]
+            for tipo, lista in (('chegada', [i for i in ids if i not in ant]), ('saida', [i for i in ant if i not in ids])):
+                for i in lista:
+                    t = {'data': data, 'tipo': tipo, 'id': i, 'nome': nomes.get(i, f'Jogador {i}'), 'valor': None, 'aprox': False}
+                    v = self._valor_save(i, tipo, historico)
+                    if v:
+                        t.update(valor=v['valor'], fonte='save', clube=v.get('de') if tipo == 'chegada' else v.get('para'))
+                        if v.get('data') and v['data'] <= (data or v['data']):
+                            t['data'] = v['data']
+                    self.g['transferencias'].append(t)
+            self.g['transferencias'] = self.g['transferencias'][-200:]
         if ids:
             self.g['elenco_ids'] = ids
-            self.g['elenco_orc'] = orc
+            self.g.pop('elenco_orc', None)
             todos = {str(k): v for k, v in (self.g.get('elenco_nomes') or {}).items()}
             todos.update({str(j['id']): j['nome'] for j in elenco})
             self.g['elenco_nomes'] = todos
@@ -447,7 +514,6 @@ class Gestao:
             t['rebaixado'] = True
         temps.append(t)
         ds = d2s(dia)
-        r = random.Random(_seed('fim', ano, self.clube))
         if t['titulos']:
             comp = COMP_NOMES[t['titulos'][0]]
             mundo.m['noticias'].append({'data': ds, 'tipo': 'lider', 'destaque': True, 'fonte': 'Globo Esporte',

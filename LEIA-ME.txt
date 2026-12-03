@@ -670,3 +670,21 @@ VERSÃO 4.11.0 · faxina geral
   - telas de uniforme não davam mais erro quando nenhum uniforme foi detectado ainda.
 - Limpeza: código sem uso removido; a atualização agora apaga do PC os arquivos de código que saíram do projeto
   (guardando cópia em data\versoes) e mantém só as 5 últimas versões guardadas.
+
+VERSÃO 4.12.0 · transferências e contratos lidos do save
+- Valor das transferências: agora vem do próprio save. O jogo guarda cada negócio do clube (em negociação,
+  acertado esperando a janela, concluído) com o valor combinado; o app lê essa tabela toda vez que o jogo salva
+  e guarda o valor, porque depois da janela o jogo apaga o registro. Se não achar ali, procura no histórico de
+  transferências do jogo. Antes o app dividia a variação do orçamento entre todos os que entraram e saíram no
+  mesmo dia, e por isso Maxi Gómez, Ángel Correa e Lucas Ramon apareciam com o mesmo valor.
+- Os valores da janela de 01/01/2027 foram corrigidos: Maxi Gómez € 24,7 mi (do Nacional), Ángel Correa
+  € 6,16 mi (do River Plate), Lucas Ramon € 490 mil (do São Paulo) e Figueiredo vendido por € 520 mil
+  (Sportivo Trinidense). Felipe Anderson (€ 1,63 mi) e Marcelo Lomba (€ 58 mil) também ganharam o valor certo.
+- Elenco > Transferências: a coluna "Negociando" mostra os negócios do save (proposta, acertado e a data em que
+  o jogador chega ou sai). Chegadas e saídas mostram o clube de origem/destino.
+- Finanças > o que mudou entre saves: mostra qual negócio foi fechado no jogo naquele período.
+- Contratos: o app não achava a tabela de contratos no save (procurava na ordem errada), então salário, multa
+  rescisória e a folha anual sumiam, principalmente depois da janela. Agora lê todos os jogadores, e também a
+  data de fim do contrato direto do save (sem precisar salvar os "Dados do time" no jogo).
+- Textos antigos com "Jogador 60168" (post da torcida, relatório da comissão, museu) passam a mostrar o nome.
+- A linha do registro "crédito aplicado no save: 0" agora diz o que foi gravado (ex.: gastos de viagem).
