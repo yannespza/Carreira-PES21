@@ -580,7 +580,7 @@ def afastados(data: bytes):
     return out
 
 
-TIPO_MENSAGEM = {0x11: 'lesao', 0x1B: 'proposta', 0x5A: 'funcao', 0x21: 'saida', 0x23: 'chegada', 0x24: 'chegada'}
+TIPO_MENSAGEM = {0x11: 'lesao', 0x14: 'recuperado', 0x1B: 'proposta', 0x5A: 'funcao', 0x21: 'saida', 0x23: 'chegada', 0x24: 'chegada'}
 
 
 def _caixa_registros(data: bytes):
@@ -605,13 +605,39 @@ def _caixa_registros(data: bytes):
     return melhor
 
 
+CAIXA_VAGAS = 128
+CAIXA_CONTADOR = 0x5700      # u8 depois do início da caixa: próxima vaga que o jogo vai usar (volta a 0 depois da 127)
+
+
+def _caixa(data: bytes):
+    """(início da caixa, posição do contador, valor do contador, vagas ocupadas na ordem do jogo, da mais antiga para
+    a mais nova). A caixa é circular: o jogo escreve na vaga do contador, soma 1 e, cheia, passa por cima da mais
+    antiga. Mensagens fora da conta do contador o jogo ignora e apaga (teste de 03/12/2026)."""
+    regs = _caixa_registros(data)
+    if not regs:
+        return None
+    base = regs[0]
+    pos = base + CAIXA_CONTADOR
+    if pos + 4 > len(data) or data[pos - 4:pos] != b'\xff' * 4 or data[pos] >= CAIXA_VAGAS:
+        return base, None, None, regs
+    cont = data[pos]
+    if len(regs) < CAIXA_VAGAS:
+        validas = [o for o in regs if (o - base) // 80 < cont]
+    else:
+        validas = regs[cont:] + regs[:cont]
+    return base, pos, cont, validas
+
+
 def mensagens_jogo(data: bytes):
-    """Caixa de mensagens do Master League (registros de 80 B, 128 vagas; o jogo ocupa a próxima vaga livre, sem
-    contador): +0 tipo | +4 data | +0x18 clube (proposta) | +0x20 ff ff ff ff | +0x24 nº | +0x28 id do jogador |
+    """Caixa de mensagens do Master League (registros de 80 B, 128 vagas, circular; contador em CAIXA_CONTADOR):
+    +0 tipo | +4 data | +0x10 1 = não lida | +0x18 clube (proposta) | +0x20 ff ff ff ff | +0x24 nº | +0x28 id do jogador |
     +0x44 código (lesão: diagnóstico) | +0x48 data de volta (lesão). Tipos conferidos com as telas do jogo:
-    0x11 lesão (médico), 0x1B proposta de outro clube, 0x5A troca de função (assistente)."""
+    0x11 lesão (médico), 0x14 recuperado, 0x1B proposta de outro clube, 0x5A troca de função (assistente)."""
+    cx = _caixa(data)
+    if not cx:
+        return []
     out = []
-    for o in _caixa_registros(data):
+    for o in cx[3]:
         w = struct.unpack_from('<20I', data, o)
         if not w[10]:
             continue
@@ -621,19 +647,29 @@ def mensagens_jogo(data: bytes):
 
 
 def lesoes_jogo(data: bytes, hoje=None):
-    """Lesionados e suspensos do clube no jogo: junta a lista de afastados com a mensagem do médico
-    (data de volta). hoje = 'AAAA-MM-DD' para calcular os dias que faltam."""
+    """Lesionados e suspensos do clube no jogo AGORA. A lista de afastados é histórico da temporada (o jogo não
+    tira o jogador quando ele volta); quem diz se a lesão continua é a mensagem do médico (data de volta) e a
+    mensagem de recuperado (0x14). hoje = 'AAAA-MM-DD' para calcular os dias que faltam."""
+    import datetime as _dt
     msgs = mensagens_jogo(data)
     out = []
     for a in afastados(data):
         x = dict(a)
         if a['motivo'] == 'lesao':
             m = [m for m in msgs if m['tipo'] == 'lesao' and m['id'] == a['id'] and (m['data'] or '') >= a['data']]
-            if m:
-                x['volta'] = m[-1]['ate']
-                x['diagnostico'] = m[-1]['codigo']
+            if not m:
+                continue                      # sem a mensagem do médico o jogo não conta a lesão
+            m = max(m, key=lambda z: z['data'] or '')
+            x['volta'] = m['ate']
+            x['diagnostico'] = m['codigo']
+            if any(r['tipo'] == 'recuperado' and r['id'] == a['id'] and (r['data'] or '') >= (m['data'] or '')
+                   for r in msgs):
+                continue
+            if hoje and x['volta'] and x['volta'] <= hoje:
+                continue
+        elif hoje and a['data'] and (_dt.date.fromisoformat(hoje) - _dt.date.fromisoformat(a['data'])).days > 14:
+            continue                          # suspensão antiga (histórico)
         if x.get('volta') and hoje:
-            import datetime as _dt
             x['dias'] = max(0, (_dt.date.fromisoformat(x['volta']) - _dt.date.fromisoformat(hoje)).days)
         out.append(x)
     return out
@@ -644,9 +680,16 @@ def _cod_data(iso):
     return y | (m << 16) | (d << 24)
 
 
+# mensagem do médico como o jogo grava (lesão do Sosa, 21/01/2027): tipo, data, não lida, nº, id, código, volta
+_MSG_LESAO = bytes.fromhex(
+    '11000000' '00000000' '00000000' 'ff000000' '01000000' '00000000' 'ffffffff' 'ffff0000' 'ffffffff' '00000000'
+    '00000000' 'ffff0000' '00000000' 'ffff0000' '00000000' 'ffffffff' 'ffffff7f' '0200ffff' '00000000' 'ffffff00')
+
+
 def preparar_lesao(data: bytearray, pid, nreg, dia, volta, competicao=17, codigo=2):
     """Escreve no save (em memória) uma lesão do jogo, como o PES faz: vaga na lista de afastados (motivo 1) e a
-    mensagem do médico (tipo 0x11) com a data de volta. codigo 2 = entorse de tornozelo (único conferido).
+    mensagem do médico (tipo 0x11) com a data de volta, na vaga do contador da caixa (e soma 1 no contador).
+    codigo 2 = entorse de tornozelo (único conferido).
     Devolve a lista de (posição, bytes antigos) para desfazer. Não muda o tamanho do arquivo."""
     d = bytes(data)
     ini = _afastados_ini(d)
@@ -657,31 +700,29 @@ def preparar_lesao(data: bytearray, pid, nreg, dia, volta, competicao=17, codigo
     vaga = ocupada if ocupada is not None else next((v for v in vagas if d[v:v + 20] == _AF_VAZIA), None)
     if vaga is None:
         raise ValueError('A lista de afastados do jogo está cheia (10 jogadores).')
-    regs = _caixa_registros(d)
-    if not regs:
-        raise ValueError('Não achei a caixa de mensagens no save.')
+    cx = _caixa(d)
+    if not cx or cx[1] is None:
+        raise ValueError('Não achei a caixa de mensagens do jogo no save.')
+    base, pos, cont, validas = cx
     # já existe a mensagem do médico desta lesão (mesmo jogador, recebida a partir do dia): só acerta a volta
-    for o in reversed(regs):
+    for o in reversed(validas):
         tipo, dt_ = struct.unpack_from('<II', d, o)
         if tipo == 0x11 and struct.unpack_from('<I', d, o + 0x28)[0] == pid and (_data_cod(dt_) or '') >= dia:
             desfazer = [(vaga, d[vaga:vaga + 20]), (o + 0x48, d[o + 0x48:o + 0x4C])]
             struct.pack_into('<5I', data, vaga, nreg, pid, _cod_data(dia), competicao, 1)
             struct.pack_into('<I', data, o + 0x48, _cod_data(volta))
             return desfazer
-    livre = regs[-1] + 80
-    w = struct.unpack_from('<20I', d, livre)
-    if not (w[0] == 0xFF and (w[1] & 0xFFFF) == 0xFFFF and w[8] == 0xFFFFFFFF and w[10] == 0):
-        raise ValueError('A caixa de mensagens do jogo está cheia. Leia ou apague mensagens no jogo e tente de novo.')
-    desfazer = [(vaga, d[vaga:vaga + 20]), (livre, d[livre:livre + 80])]
+    livre = base + 80 * cont
+    desfazer = [(vaga, d[vaga:vaga + 20]), (livre, d[livre:livre + 80]), (pos, d[pos:pos + 1])]
     struct.pack_into('<5I', data, vaga, nreg, pid, _cod_data(dia), competicao, 1)
-    msg = bytearray(d[livre:livre + 80])            # vaga vazia da caixa como molde
-    struct.pack_into('<I', msg, 0x00, 0x11)
+    msg = bytearray(_MSG_LESAO)
     struct.pack_into('<I', msg, 0x04, _cod_data(dia))
     struct.pack_into('<I', msg, 0x24, nreg)
     struct.pack_into('<I', msg, 0x28, pid)
-    struct.pack_into('<I', msg, 0x44, (struct.unpack_from('<I', msg, 0x44)[0] & 0xFFFF0000) | (codigo & 0xFFFF))
+    struct.pack_into('<H', msg, 0x44, codigo & 0xFFFF)
     struct.pack_into('<I', msg, 0x48, _cod_data(volta))
     data[livre:livre + 80] = msg
+    data[pos] = (cont + 1) % CAIXA_VAGAS
     return desfazer
 
 

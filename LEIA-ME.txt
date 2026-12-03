@@ -714,3 +714,13 @@ VERSÃO 4.14.1 · logo da manga direita
 - O patrocínio da manga aparecia dobrado e espelhado na parte de trás da manga direita (ex.: Jacomar no uniforme
   branco). Na textura ele ficava fora do painel da manga, na faixa do ombro. Agora fica na mesma altura da manga
   esquerda. Ao abrir, o app regrava sozinho todos os uniformes com a posição corrigida.
+
+VERSÃO 4.14.2 · lesão no jogo: segunda tentativa (em teste) e "Fora no jogo" corrigido
+- O teste mostrou por que a lesão gravada não valia: a caixa de mensagens do PES tem um contador que diz qual é a
+  próxima vaga. O app escrevia a mensagem do médico depois desse ponto; o jogo mostrava a mensagem, mas não a
+  contava e depois escreveu outras por cima. Agora o app grava na vaga do contador e soma 1, como o próprio jogo.
+- Quadro "Fora no jogo" e etiqueta das cartas: agora só mostram quem está lesionado de verdade no jogo. A lista
+  de afastados do PES guarda o histórico da temporada, então o Ramón Sosa continuava aparecendo depois de curado.
+  O app agora confere a data de volta e a mensagem de "recuperado" do jogo.
+- A marca "Afastado também no jogo" do Departamento médico só aparece se o save ainda tiver a lesão.
+- Continua só no ESPAÇO DE TESTE até você conferir no PES e apertar "Funcionou no jogo".

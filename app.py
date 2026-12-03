@@ -1447,7 +1447,7 @@ class App:
                         'hist': gr.get('hist', [])[-30:]},
             'retro': ret, 'tecnico': {**tecnico_carreira.view(tecnico_carreira.carregar(DATA)),
                                       'arquivadas': tecnico_carreira.arquivadas(DATA)},
-            'medico': {**medico.view(st, hoje, {j['id'] for j in (self.elenco or [])} or None),
+            'medico': {**self._medico_view(st, hoje),
                        'no_jogo_confirmado': 'lesao_jogo' in CFG.get('gravacoes_confirmadas', []),
                        'no_jogo_teste': bool(self.no_slot_teste())},
             'energia': medico.view_energia(st, getattr(self, 'energia', {}) or {}, self.elenco),
@@ -1632,6 +1632,17 @@ class App:
             pass
         self.status['aviso'] = 'Escalação: capitão e batedores gravados no save. Volte ao menu do PES e carregue a carreira para valer.'
 
+    def _medico_view(self, st, hoje):
+        """Departamento médico. 'no_jogo' (lesão já aplicada no jogo) só aparece se o save ainda tem o jogador
+        lesionado: o PES pode ter passado por cima da mensagem."""
+        v = medico.view(st, hoje, {j['id'] for j in (self.elenco or [])} or None)
+        no_jogo = {j['id']: j['afastado_jogo'] for j in self.elenco or [] if j.get('afastado_jogo')}
+        for x in v.get('ativos', []):
+            a = no_jogo.get(x.get('jogador_id')) or {}
+            if x.get('no_jogo'):
+                x['no_jogo'] = {**x['no_jogo'], 'volta': a['volta']} if a.get('motivo') == 'lesao' and a.get('volta') else None
+        return v
+
     def lesao_no_jogo(self, ev_id):
         """Leva uma lesão do departamento médico do app para o jogo: lista de afastados + mensagem do médico com a
         data de volta (o PES conta os dias por ela). Gravação nova: só no espaço de teste até confirmar."""
@@ -1645,7 +1656,8 @@ class App:
         hoje = st['data']
         if ev['volta'] <= hoje:
             raise ValueError(f"{ev['jogador']} já está liberado pelo departamento médico.")
-        if (ev.get('no_jogo') or {}).get('volta') == ev['volta']:
+        noj = next((j.get('afastado_jogo') for j in self.elenco or [] if j['id'] == ev['jogador_id']), None)
+        if noj and noj.get('volta') == ev['volta']:
             raise ValueError(f"{ev['jogador']} já está afastado no jogo até essa data.")
         self.gravacao_liberada('lesao_jogo')
         if os.path.getmtime(car.path) != car.mtime:
