@@ -1072,6 +1072,7 @@ class App:
         try:
             with LOCK:
                 self.vivo_leitura()
+                self.avisos_gravar()
         except Exception:
             log(traceback.format_exc())
         path = self.find_save()
@@ -1478,6 +1479,10 @@ class App:
             if not st:
                 return
             m = st.setdefault('mundo', {})
+            try:
+                self._ao_vivo_marcos(novos, dados, lado_meu, m)
+            except Exception:
+                log(traceback.format_exc())
             for e in novos:
                 if e.get('tipo') != 'gol':
                     continue
@@ -1491,6 +1496,87 @@ class App:
                                                   'humor': 'euforia' if nosso else 'revolta', 'aovivo': True,
                                                   'curtidas': 0, 'reposts': 0, 'respostas': []})
             self.persist()
+
+    # ----- 4.27: intervalo, fim e avisos dentro do jogo -----
+    def _ao_vivo_marcos(self, novos, dados, lado_meu, m):
+        st = self.state
+        pl = dados.get('placar') or [0, 0]
+        gp, gc = (pl[0], pl[1]) if lado_meu == 'casa' else (pl[1], pl[0])
+        adv_id = dados.get('fora') if lado_meu == 'casa' else dados.get('casa')
+        adv = self._nome_clube(adv_id)
+        r = random.Random(f"aov|{st.get('data')}|{adv_id}|{gp}{gc}")
+        post = lambda txt, humor: m.setdefault('posts', []).append(
+            {'data': st.get('data'), 'autor': '@torcida_aovivo', 'texto': txt, 'humor': humor, 'aovivo': True,
+             'curtidas': r.randint(40, 2500), 'reposts': r.randint(2, 300), 'respostas': []})
+        for e in novos:
+            if e.get('tipo') == 'inicio':
+                self._energia_inicio = dict(getattr(self, 'energia_viva', None) or {})
+                st.pop('intervalo', None)
+            elif e.get('tipo') == 'periodo' and not st.get('intervalo_feito') == f"{st.get('data')}|{adv_id}":
+                st['intervalo_feito'] = f"{st.get('data')}|{adv_id}"
+                st['intervalo'] = {'texto': self._conselho_intervalo(gp, gc, adv, adv_id), 'em': time.time()}
+                post(r.choice(['Intervalo. Ganhando, mas não dá pra relaxar!', 'Vamos manter esse ritmo no segundo tempo!'])
+                     if gp > gc else r.choice(['Intervalo e empate. Precisa de mais coragem no 2º tempo!', 'Tá faltando criatividade. Mexe, professor!'])
+                     if gp == gc else r.choice([f'Perdendo pro {adv} no intervalo. Inaceitável!', 'Professor, precisa mexer AGORA!']),
+                     'euforia' if gp > gc else 'neutro' if gp == gc else 'revolta')
+            elif e.get('tipo') == 'fim':
+                st.pop('intervalo', None)
+                post(r.choice([f'FIM! {gp} x {gc} no {adv}! Que vitória! 💚', f'Três pontos! {gp} x {gc}!']) if gp > gc else
+                     r.choice([f'Fim de jogo: {gp} x {gc}. Ficou devendo.', 'Empate com gosto de derrota.']) if gp == gc else
+                     r.choice([f'Fim. {gp} x {gc} pro {adv}. Vergonha.', 'Que jogo ruim. Cobrança na reapresentação!']),
+                     'euforia' if gp > gc else 'neutro' if gp == gc else 'revolta')
+        m['posts'] = m.get('posts', [])[-300:]
+        self.avisos_gravar()
+
+    def _conselho_intervalo(self, gp, gc, adv, adv_id=None):
+        """Conselho do auxiliar no intervalo: placar, energia (se o jogo mostrar ao vivo) e o perigo do adversário."""
+        L = [f"INTERVALO · {gp} x {gc} · o auxiliar:"]
+        if gp > gc:
+            L.append('Estamos na frente: fechar os espaços e sair no contra-ataque. Cuidado com cartão bobo.')
+        elif gp == gc:
+            L.append('Empate: dá para arriscar mais. Um meia a mais ou um ponta rápido pode desequilibrar.')
+        else:
+            L.append('Atrás no placar: subir a marcação e colocar mais um atacante. Não dá para esperar.')
+        ini, agora = getattr(self, '_energia_inicio', None) or {}, getattr(self, 'energia_viva', None) or {}
+        tit = [p for p in ((self.escalacao or {}).get('vagas') or [])[:11] if p]
+        caiu = [(agora[p], p) for p in tit if p in agora and p in ini and ini[p] - agora[p] >= 8]
+        if caiu:
+            nomes = {j['id']: j['nome'] for j in self.elenco or []}
+            L.append('Mais cansados: ' + ', '.join(f"{nomes.get(p, p)} ({e}%)" for e, p in sorted(caiu)[:3]) + '.')
+        a = getattr(self, 'analise_adv', None) or {}
+        if a.get('perigo') and a.get('adv') == adv_id:
+            L.append(f"No {adv}, o perigo continua sendo {a['perigo'][0]['nome']}.")
+        return '\n'.join(L)
+
+    def avisos_texto(self):
+        st = self.state or {}
+        L = []
+        it = st.get('intervalo')
+        if it and time.time() - it.get('em', 0) < 1800:
+            L.append(it['texto'])
+        msgs = [x for x in st.get('mensagens', []) if not x.get('lida')]
+        if msgs:
+            L.append('AVISOS DO APP (' + str(len(msgs)) + ' sem ler):')
+            for x in msgs[-4:][::-1]:
+                de = str(x.get('de') or x.get('empresa') or '').split(' · ')[0]
+                L.append(f"• {de}: {x.get('assunto') or ''}")
+        return '\n'.join(L)
+
+    def avisos_gravar(self):
+        pj = CFG.get('pasta_jogo')
+        if not pj or not os.path.isdir(pj) or not CFG.get('avisos_no_jogo', True):
+            return
+        txt = self.avisos_texto()
+        if txt == getattr(self, '_avisos_ult', None):
+            return
+        pasta = os.path.join(pj, 'GOGOSZ', 'AppCarreira')
+        try:
+            os.makedirs(pasta, exist_ok=True)
+            with open(os.path.join(pasta, 'avisos.txt'), 'w', encoding='utf-8') as f:
+                f.write(txt)
+            self._avisos_ult = txt
+        except OSError:
+            pass
 
     def pessoas(self):
         st = self.state or {}

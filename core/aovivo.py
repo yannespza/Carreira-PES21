@@ -23,7 +23,7 @@ LUA = r'''-- AppCarreiraAoVivo.lua (App de Carreira PES 21)
 -- ponteiros do goleador que o próprio GOGOSZ usa (GolsJogador.lua) e grava arquivos.
 -- Modo sondagem: no menu do Sider, com este módulo na tela, as teclas C, L, S e R gravam uma "foto" da memória
 -- para descobrirmos onde o jogo guarda cartões, lesões e substituições.
-local m = { version = "1.5" }
+local m = { version = "1.6" }
 
 local ARQ, TMP, PASTA_SONDA
 local quadro = 0
@@ -259,24 +259,34 @@ function m.key_down(ctx, vkey)
 end
 
 -- painel pré-jogo: o app grava GOGOSZ\AppCarreira\briefing.txt (texto pronto); aqui só lemos e mostramos
-local BRIEF, brief_txt, brief_q = nil, "", -1000
+-- 1.6: avisos.txt (mensagens importantes do app e o conselho do auxiliar no intervalo) aparecem no topo
+local BRIEF, AVISOS, brief_txt, avisos_txt, brief_q = nil, nil, "", "", -1000
+
+local function ler_txt(arq)
+    local f = arq and io.open(arq, "r")
+    if not f then return "" end
+    local t = f:read("*a") or ""
+    f:close()
+    return t
+end
 
 local function briefing()
     if BRIEF and quadro - brief_q > 300 then          -- relê a cada ~5 s com o painel aberto
         brief_q = quadro
-        local f = io.open(BRIEF, "r")
-        if f then
-            brief_txt = f:read("*a") or ""
-            f:close()
-        end
+        brief_txt = ler_txt(BRIEF)
+        avisos_txt = ler_txt(AVISOS)
     end
     return brief_txt
 end
 
 function m.overlay_on(ctx)
     local b = briefing()
+    local av = (avisos_txt ~= "" and (avisos_txt .. "\n\n") or "")
     if not ativo and b ~= "" then
-        return "App de Carreira · painel pré-jogo\n\n" .. b
+        return av .. "App de Carreira · painel pré-jogo\n\n" .. b
+    end
+    if ativo then
+        return av .. string.format("App de Carreira · partida ao vivo %s\n\n", m.version) .. b
     end
     local p, q, r = cadeia()
     return (b ~= "" and (b .. "\n\n") or "") .. string.format([[App de Carreira · partida ao vivo %s
@@ -296,6 +306,7 @@ function m.init(ctx)
     TMP = base .. "live_match_data.tmp"
     PASTA_SONDA = base .. "GOGOSZ\\AppCarreira\\sondas\\"
     BRIEF = base .. "GOGOSZ\\AppCarreira\\briefing.txt"
+    AVISOS = base .. "GOGOSZ\\AppCarreira\\avisos.txt"
     m.sondar_gols = false     -- (pesquisa encerrada) não grava mais sondas nos gols
     ctx.register("set_teams", m.set_teams)
     ctx.register("display_frame", m.display_frame)
