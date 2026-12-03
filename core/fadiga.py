@@ -36,6 +36,27 @@ def custo_logistica(km, tipo):
     return int(round((210_000 + 25 * km) / 1000)) * 1000
 
 
+def decidir_logistica(km, altitude, altitude_casa, riscos, titulares, orcamento, dias_proximo=None):
+    """O diretor de futebol escolhe a viagem pelo custo e pelo desgaste: (tipo, motivo)."""
+    km = km or 0
+    orc = orcamento if orcamento is not None else 0
+    cansados = sum(1 for pid in titulares or [] if (riscos.get(pid) or {}).get('nivel') in ('amarelo', 'vermelho'))
+    pode = lambda t: custo_logistica(km, t) <= max(orc * 0.03, 0)    # no máximo 3% do orçamento numa viagem
+    if altitude and altitude >= 2500 and (altitude_casa or 0) < 2500:
+        if altitude >= 3400 and pode('aclimatacao'):
+            return 'aclimatacao', f'jogo a {altitude} m: vale chegar antes para o grupo se adaptar'
+        if pode('fretado'):
+            return 'fretado', f'altitude de {altitude} m: fretado para chegar inteiro (aclimatação saía cara)'
+    if km >= 2500 and pode('fretado'):
+        return 'fretado', f'{km} km de distância: o fretado corta metade do desgaste'
+    if km >= 1000 and (cansados >= 3 or (dias_proximo is not None and dias_proximo <= 3)) and pode('fretado'):
+        why = f'{cansados} titulares no limite' if cansados >= 3 else f'próximo jogo em {dias_proximo} dias'
+        return 'fretado', f'{km} km e {why}'
+    if km and km >= 1000 and not pode('fretado'):
+        return 'comercial', 'o orçamento não comporta o fretado agora'
+    return 'comercial', 'viagem curta: voo comercial resolve'
+
+
 def _d(s):
     return dt.date.fromisoformat(str(s)[:10])
 

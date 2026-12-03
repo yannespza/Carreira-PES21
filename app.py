@@ -9,7 +9,7 @@ from core import campeonatos, escudos, jogadores
 from core import marketing, ingame, cena, imprensa, tecnico, estudio, savedata, kits, sim, mundo, times, gestao, numeros
 from core import rivais, vestiario, estrutura, diretoria, retro, tecnico_carreira, ranking, medico, aovivo, sumulas
 from core import assessor, dirigentes, diretor, presidente, escalacao, posicao, copia_remota, mercado
-from core import jogovivo
+from core import jogovivo, imprensa_jogadores
 from core import comissao, gestao_elenco, clube_eventos, premios, matchday, cidades, tribunal, dossie, fadiga, forca, bilheteria, museu, olheiros, financas_clubes, conselho
 from core.logos import LogoBank
 
@@ -717,6 +717,33 @@ class App:
         md['logistica'] = {'escolha': lg if fora else None, 'fora': fora, 'km': cp['km'], 'altitude': cp['altitude'],
                            'opcoes': {k: {**v, 'custo': fadiga.custo_logistica(cp['km'], k)} for k, v in fadiga.LOGISTICA.items()
                                       if k != 'aclimatacao' or cp['altitude'] >= 2500}}
+        if fora and prox['data'] not in (st.get('logistica') or {}) and CFG.get('viagem_auto', True):
+            try:
+                tit = [x['id'] for x in ((self.escalacao_view() or {}).get('titulares') or []) if x.get('id')]
+                orc = ((self.career.money() if self.career else {}) or {}).get('orc_transf')
+                seg = sorted(p_['data'] for p_ in (st.get('proximos') or [])[1:2])
+                dias_p = (sim.s2d(seg[0]) - sim.s2d(prox['data'])).days if seg else None
+                meu = cidades.do_time(self.clube()) or {}
+                tipo, motivo = fadiga.decidir_logistica(cp['km'], cp['altitude'], meu.get('altitude'), riscos, tit, orc, dias_p)
+                st.setdefault('logistica', {})[prox['data']] = tipo
+                st.setdefault('logistica_auto', {})[prox['data']] = motivo
+                valor = fadiga.custo_logistica(cp['km'], tipo)
+                st.setdefault('debitos', []).append({'data': st.get('data'), 'valor': valor, 'status': 'pendente',
+                                                     'motivo': f"viagem: {fadiga.LOGISTICA[tipo]['nome'].lower()}",
+                                                     'origem': 'logistica'})
+                if tipo == 'aclimatacao':
+                    gestao.moral_ajuste(st, '*', -1, st.get('data'), 'semana fora para aclimatação', 7)
+                self._msg_app(f'Diretor de futebol · {self.clube()}', f"Viagem para {nomes.get(prox['m']) or prox.get('mn', '')}",
+                              f"Já organizei a viagem: {fadiga.LOGISTICA[tipo]['nome'].lower()} ({mundo.eur_mi(valor)}). "
+                              f"Motivo: {motivo}. Se quiser outra opção, troque na aba Jogo > Viagem (a diferença volta ao orçamento).")
+                lg = tipo
+                cp = fadiga.carga_jogo(self.clube(), nomes.get(prox['m']) or prox.get('mn', ''), prox['data'],
+                                       f"{prox['m']}x{prox['v']}", fora, lg)
+                md['carga_prox'] = {k: v for k, v in cp.items() if k != 'clima'}
+                md['logistica']['escolha'] = tipo
+            except Exception:
+                log(traceback.format_exc())
+        md['logistica']['motivo_auto'] = (st.get('logistica_auto') or {}).get(prox['data'])
         for r in md['riscos']:
             r['prob'] = fadiga.prob_lesao(r, cp['fator_alt']) if r['nivel'] == 'vermelho' else None
         snap = {str(k): v for k, v in riscos.items()}
@@ -1183,6 +1210,15 @@ class App:
             mu = mundo.Mundo(self.state, self.clube(), self.tid())
             mu.rivais = set(self.rivais_ids())
             mu.processar(self.engine, lambda i: self.names.get(i, f'Time {i}'))
+        except Exception:
+            log(traceback.format_exc())
+        try:
+            car = self.career
+            if car is not None and self.elenco:
+                feitos = imprensa_jogadores.processar(self.state, sumulas.partidas(bytes(car.sf.data)), self.tid(),
+                                                      self.elenco, car.date, vestiario.idolo(self.state))
+                if feitos:
+                    log('imprensa avaliou os jogadores:', feitos)
         except Exception:
             log(traceback.format_exc())
 
@@ -2341,13 +2377,18 @@ class App:
             idade = (f.get('idade_base') + anos) if f.get('idade_base') else None
             return {'id': pid, 'nome': n.get('nome') or f'Jogador {pid}', 'pos': pos, 'idade': idade,
                     'cgj': cgj_meu.get(pid) or mercado.cgj_estimado(f, pos), 'time_id': tid, 'clube': clube,
-                    'estilo': f.get('estilo'), 'stats': stats.get(pid) or {}}
+                    'estilo': f.get('estilo'), 'stats': stats.get(pid) or {}, 'aptidoes': f.get('posicoes') or {},
+                    'pe': f.get('pe'), 'habilidades': f.get('habilidades') or []}
         for tid, nome in clubes.items():
+            if (self.mapa.get(tid) or '').upper().startswith('SELECOES'):
+                continue               # seleções repetem jogadores dos clubes
             try:
                 ids = savedata.elenco(d, savedata.team_index(d, tid))
             except Exception:
                 continue
             for pid in ids:
+                if pid in com_clube:
+                    continue           # emprestado aparece nos dois elencos: fica o primeiro
                 com_clube.add(pid)
                 j = jogador(pid, tid, nome)
                 if j:
@@ -2355,11 +2396,30 @@ class App:
         for pid in nomes:              # sem clube: estão no banco de dados e em nenhum elenco da carreira
             if pid not in com_clube:
                 j = jogador(pid, None, 'Sem clube')
-                if j and (j['cgj'] or 0) >= 60:
+                # quem está no banco do patch e em nenhum elenco da carreira: no jogo, livres de verdade são
+                # veteranos ou jogadores de nível baixo (craque jovem sem clube não é crível)
+                if j and 60 <= (j['cgj'] or 0) and ((j.get('idade') or 0) >= 31 or j['cgj'] <= 72):
                     pool.append(j)
         self._pool_chave, self._pool = chave, pool
+        self._partidas_pool = None
+        try:
+            self._partidas_pool = sumulas.partidas(d)
+        except Exception:
+            pass
         log('mercado: jogadores lidos', len(pool))
         return pool
+
+    def mercado_ctx(self, pool=None):
+        """Contexto do diretor: orçamento livre, folha salarial livre e a força de cada clube (pelo jogo)."""
+        car = self.career
+        pool = pool if pool is not None else self.pool_mercado()
+        din = (car.money() if car else {}) or {}
+        orc = din.get('orc_transf')
+        if orc is not None:
+            orc = max(0, orc - mercado._comprometido(mercado._m(self.state)))
+        teto, folha = din.get('teto_salario'), din.get('salario_anual')
+        livre = (teto - folha) if (teto and folha is not None) else None
+        return mercado.contexto(pool, self.tid(), self.elenco or [], orc, livre, self.mapa)
 
     def mercado_processar(self, car):
         try:
@@ -2369,6 +2429,13 @@ class App:
             el = [{**j, 'stats': st_.get(j['id']) or {}, 'convocado': j['id'] in conv} for j in (self.elenco or [])]
             jovens = el + [{**j, 'junior': True} for j in (self.juniores or [])]
             mercado.processar(self.state, self.engine, car.date, self.tid(), self.clube(), el, orc, jovens=jovens)
+        except Exception:
+            log(traceback.format_exc())
+        try:
+            pool = self.pool_mercado()
+            if pool:
+                mercado.observar(self.state, pool, self.mercado_ctx(pool), self.elenco or [], car.date,
+                                 getattr(self, '_partidas_pool', None) or [], self.tid(), self.engine, self.clube())
         except Exception:
             log(traceback.format_exc())
 
@@ -2390,6 +2457,7 @@ class App:
             lambda: comissao.avaliar_metas(st, est, hoje, clube, eng, mu),
             lambda: comissao.propor_metas(st, est, el, hoje, clube, eng),
             lambda: setattr(self, 'base_rec', comissao.recomendar_base(st, self.juniores, el, hoje, clube, eng)),
+            lambda: gestao_elenco.base_conferir(st, el, hoje, clube, eng),
             lambda: gestao_elenco.checar_contratos(st, el, hoje, clube, eng),
             lambda: gestao_elenco.checar_insatisfacao(st, el, est, hoje, clube, mu, eng,
                                                       {x.get('jogador') for x in medico.view(st, hoje).get('ativos', [])}),
@@ -2452,6 +2520,10 @@ class App:
                                'metas': [m for m in c['metas'] if m['status'] == 'ativa'],
                                'metas_passadas': [m for m in c['metas'] if m['status'] != 'ativa'][-6:][::-1],
                                'base': getattr(self, 'base_rec', []) or []}
+            ge_ = gestao_elenco._g(st)
+            out['comissao']['base_emprestaveis'] = gestao_elenco.base_emprestaveis(
+                self.juniores, {b['id'] for b in out['comissao']['base']}, ge_)
+            out['comissao']['base_decisoes'] = ge_.get('base') or {}
         except Exception:
             log(traceback.format_exc())
         try:
@@ -2470,7 +2542,17 @@ class App:
         if st is None:
             return None
         try:
-            return mercado.view(st, sim.s2d(st['data']) if st.get('data') else None)
+            v = mercado.view(st, sim.s2d(st['data']) if st.get('data') else None)
+            if getattr(self, '_pool', None) is not None:
+                if getattr(self, '_filtros_chave', None) != self._pool_chave:
+                    self._filtros = mercado.filtros_busca(self._pool, self.mapa)
+                    self._filtros_chave = self._pool_chave
+                v['filtros'] = self._filtros
+            else:
+                v['filtros'] = None
+            v['estilos'] = [e for e in jogadores.ESTILOS if e]
+            v['habilidades'] = list(jogadores.HABILIDADES)
+            return v
         except Exception:
             log(traceback.format_exc())
             return None
@@ -3475,6 +3557,8 @@ class H(BaseHTTPRequestHandler):
                         gestao_elenco.decidir_renovacao(st, int(body['id']), bool(body.get('renovar')), hoje, clube,
                                                         A.estatisticas, eng, A.tid())
                         A.renovacoes_no_jogo()
+                    elif u.path == '/api/elenco/base':
+                        gestao_elenco.base_decidir(st, int(body['id']), body.get('acao'), A.juniores or [], hoje, clube, eng)
                     elif u.path == '/api/elenco/emprestar':
                         gestao_elenco.emprestar(st, int(body['id']), A.elenco or [], hoje, clube, eng)
                     elif u.path == '/api/elenco/insatisfeito':
@@ -3503,9 +3587,13 @@ class H(BaseHTTPRequestHandler):
                         pos = [p for p in body.get('posicoes', []) if p in mercado.POSICOES]
                         if not pos:
                             return self.send(400, {'erro': 'Escolha pelo menos uma posição.'})
-                        mercado.varrer(A.state, pos, A.pool_mercado(), A.tid(), A.elenco or [], hoje)
+                        pool = A.pool_mercado()
+                        mercado.varrer(A.state, pos, pool, A.tid(), A.elenco or [], hoje, ctx=A.mercado_ctx(pool))
+                    elif u.path == '/api/mercado/buscar':
+                        pool = A.pool_mercado()
+                        mercado.buscar(A.state, pool, A.mercado_ctx(pool), body.get('filtros') or {}, A.tid())
                     elif u.path == '/api/mercado/indicar':
-                        mercado.indicar(A.state, int(body['id']), hoje, A.tid(), A.clube(), A.engine)
+                        mercado.indicar(A.state, int(body['id']), hoje, A.tid(), A.clube(), A.engine, ctx=A.mercado_ctx())
                     elif u.path == '/api/mercado/cancelar':
                         mercado.cancelar(A.state, body['id'])
                     elif u.path == '/api/mercado/responder':

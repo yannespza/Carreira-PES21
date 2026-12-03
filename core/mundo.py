@@ -305,7 +305,10 @@ class Mundo:
             self.noticia('bastidores', data, r)
         # notícia sobre um jogador: elogio sobe a moral dele, crítica derruba (por uns 10 dias)
         el = self.s.get('elenco_nomes') or []
-        if el and r.random() < 0.55:
+        # com notas de jogo na semana, a imprensa já falou de quem jogou (imprensa_jogadores): não inventa outra
+        recente = any((hoje - dt.date.fromisoformat(h['data'])).days <= 7
+                      for h in (self.s.get('imprensa_jog') or {}).get('hist', []))
+        if el and not recente and r.random() < 0.55:
             from .gestao import moral_ajuste
             jog = r.choice(el)
             imp = (self.s.get('gestao') or {}).get('imprensa', 55)     # relação com a imprensa

@@ -880,3 +880,22 @@ VERSÃO 4.19.0 · mais coisas de verdade no jogo aberto
   negocia anos e salário e, se acertar, o novo contrato vai para o save e para o jogo aberto.
 - Aba Sistema: saiu o botão de cópia da memória; o espaço de teste ficou recolhido (opcional).
 - Feche e abra o PES de novo para carregar o módulo novo (AppCarreiraJogo 0.10).
+
+VERSÃO 4.20.0 · mercado crível, imprensa que pesa, base e viagens
+- Mercado: o diretor de futebol só abre conversa quando o negócio é possível. Leva em conta o orçamento livre, a
+  folha salarial, o tamanho do clube dono (pela força do elenco no jogo, inclusive da Europa) e o patamar do
+  jogador. Quem joga na Europa e ainda está no auge não volta; peça de gigante europeu não sai para cá.
+- O auxiliar não cita mais quem está fora de alcance. Craques "sem clube" que não existem de verdade saíram da lista.
+- Busca de jogadores igual à do jogo (Elenco > Mercado): região, país, liga e time, posição com a aptidão da ficha
+  (A/B), idade, CGJ, valor máximo, pé, estilo e habilidade. Cada nome mostra valor estimado, salário pedido e a
+  chance; dá para indicar direto ao diretor.
+- Observados pelo auxiliar: depois de cada jogo ele anota quem se destacou contra nós, e uma vez por semana alguém
+  em grande fase noutro clube (só quem cabe no bolso). Chega mensagem.
+- Imprensa: depois de cada jogo a nota da súmula vira manchete. Melhor em campo é elogiado (moral sobe), quem foi
+  mal é criticado (moral cai), 3 críticas no mês viram pressão, 3 grandes jogos seguidos deixam o jogador "em alta".
+  O ídolo da torcida é defendido nas redes. Isso vai para a seta de condição no jogo.
+- Base: "Promover" ou "Emprestar direto da base" nos juniores prontos (Comissão). A promoção você confirma no PES
+  (Juniores > Promover); no save seguinte o app reconhece, ele ganha moral e vira notícia. A lista de prontos ficou
+  mais exigente (perto da reserva da posição).
+- Viagens: o diretor de futebol escolhe sozinho voo comercial, fretado ou viagem antecipada (altitude), pelo custo
+  e pelo desgaste do grupo, e avisa por mensagem. Você ainda pode trocar na aba Jogo > Viagem.

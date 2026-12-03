@@ -304,12 +304,15 @@ def recomendar_base(state, juniores, elenco, hoje, clube, engine=None):
         cgj = j.get('cgj') or 0
         curva = [x for x in (j.get('curva') or []) if x]
         evol = (curva[-1] - curva[0]) if len(curva) >= 2 else 0
-        mesmos = [e.get('cgj') or 0 for e in elenco if e.get('pos') == j.get('pos') and e.get('cgj')]
-        pior = min(mesmos) if mesmos else 60
-        pronto = cgj >= pior - 1 or (cgj >= 64 and evol >= 5)
+        mesmos = sorted((e.get('cgj') or 0 for e in elenco if e.get('pos') == j.get('pos') and e.get('cgj')), reverse=True)
+        # pronto = já briga pela reserva da posição (perto do 2º da posição), ou a posição está sem gente
+        reserva = mesmos[1] if len(mesmos) >= 2 else 0
+        falta = len(mesmos) < 2 and cgj >= 64
+        pronto = falta or (reserva and cgj >= reserva - 3) or (cgj >= reserva - 6 and evol >= 6 and reserva)
         if not pronto:
             continue
-        motivo = (f"CGJ {cgj}, perto do {pior} do jogador mais fraco da posição no elenco" if cgj >= pior - 1 else
+        motivo = ('a posição tem pouca gente no elenco' if falta else
+                  f"CGJ {cgj}, perto do {reserva} da reserva da posição" if cgj >= reserva - 3 else
                   f"subiu {evol} de CGJ nos últimos meses (hoje {cgj})")
         out.append({'id': j['id'], 'nome': j['nome'], 'pos': j.get('pos'), 'idade': j.get('idade'), 'cgj': cgj,
                     'motivo': motivo})
@@ -318,4 +321,4 @@ def recomendar_base(state, juniores, elenco, hoje, clube, engine=None):
             _msg(engine, d2s(hoje), f"Base: {j['nome']} está pronto",
                  f"Recomendo subir {j['nome']} ({NOME_POS.get(j.get('pos'), j.get('pos') or '')}, {j.get('idade') or '?'} anos) "
                  f"para o profissional: {motivo}. A promoção é feita no jogo (Juniores > promover).", clube)
-    return out
+    return sorted(out, key=lambda x: -x["cgj"])[:6]

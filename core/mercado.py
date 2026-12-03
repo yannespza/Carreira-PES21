@@ -66,11 +66,11 @@ def _id(m, pref):
     return f'{pref}{m["seq"]}'
 
 
-def _msg(engine, data, assunto, texto, clube, extra=None):
+def _msg(engine, data, assunto, texto, clube, extra=None, de='Diretor de futebol'):
     if not engine:
         return
     engine.s['mensagens'].append({'id': engine._id(), 'data': data, 'empresa': '__diretoria__',
-                                  'de': 'Diretor de futebol · ' + clube, 'assunto': assunto, 'texto': texto,
+                                  'de': de + ' · ' + clube, 'assunto': assunto, 'texto': texto,
                                   'tipo': 'diretoria', 'oferta_id': None, 'lida': False, **(extra or {})})
 
 
@@ -203,6 +203,128 @@ def _titular_da_posicao(elenco, pos):
     return max(da_pos, key=lambda j: j['cgj']) if da_pos else None
 
 
+# ---------------------------------------------------------------- 4.20: mercado crível
+EUROPA_PAISES = {'Inglaterra', 'França', 'Italia', 'Espanha', 'Alemanha', 'Outros Europa', 'Belgica', 'Turquia',
+                 'Portugal', 'Holanda', 'Escocia', 'Dinamarca'}
+AMERICA_NORTE = {'EUA', 'Mexico', 'CONCACAF', 'Costa Rica'}
+AMERICA_SUL = {'Brasil', 'Argentina', 'Uruguai', 'Chile', 'Colombia', 'Equador', 'Paraguai', 'Peru', 'Bolivia', 'Venezuela'}
+NOME_PAIS = {'Italia': 'Itália', 'Belgica': 'Bélgica', 'Escocia': 'Escócia', 'Colombia': 'Colômbia', 'Bolivia': 'Bolívia',
+             'Mexico': 'México', 'EUA': 'Estados Unidos', 'Outros Europa': 'Outros (Europa)', 'CONCACAF': 'Outros (CONCACAF)'}
+REGIOES = ['América do Sul', 'Europa', 'América do Norte e Central', 'Sem clube', 'Outros']
+
+
+def local_do_time(mapa, tid):
+    """(região, país, liga) do time pela pasta do kitserver do patch."""
+    if tid is None:
+        return 'Sem clube', 'Sem clube', ''
+    cam = (mapa or {}).get(tid) or ''
+    p = cam.split('\\')
+    pais = p[0] if p and p[0] else ''
+    liga = p[1].title() if len(p) > 2 else ''
+    if pais == 'SELECOES':
+        return 'Seleções', 'Seleções', liga
+    if liga.upper() == 'OUTROS DA AMERICA':
+        return 'América do Sul', 'Outros da América', ''
+    if pais in AMERICA_SUL:
+        reg = 'América do Sul'
+    elif pais in EUROPA_PAISES:
+        reg = 'Europa'
+    elif pais in AMERICA_NORTE:
+        reg = 'América do Norte e Central'
+    else:
+        reg = 'Outros'
+    return reg, NOME_PAIS.get(pais, pais or 'Outros'), liga
+
+
+def contexto(pool, meu_tid, elenco, orcamento, folha_livre=None, mapa=None):
+    """Tudo o que o auxiliar e o diretor precisam para julgar se um negócio é possível."""
+    por_clube = {}
+    for j in pool:
+        if j.get('time_id') is not None and j.get('cgj'):
+            por_clube.setdefault(j['time_id'], []).append(j['cgj'])
+    forca = {t: sum(sorted(v, reverse=True)[:15]) / min(15, len(v)) for t, v in por_clube.items() if len(v) >= 11}
+    meus = sorted((j.get('cgj') or 0 for j in elenco if j.get('cgj')), reverse=True)
+    meu_forca = sum(meus[:15]) / max(1, min(15, len(meus))) if meus else 70
+    return {'meu_tid': meu_tid, 'forca': forca, 'meu_forca': meu_forca, 'meu_top': meus[2] if len(meus) > 2 else 80,
+            'orc': orcamento if orcamento is not None else 10 ** 12, 'folha_livre': folha_livre, 'mapa': mapa or {},
+            'por_clube': por_clube}
+
+
+def indice_clube(tid, ctx):
+    """Índice de poder: o das finanças reais quando existe; senão, pela força do elenco no jogo (clubes da Europa
+    e de fora da base de finanças não são mais tratados como pequenos)."""
+    c = financas_clubes._dados().get(int(tid)) if tid is not None else None
+    if c:
+        return c['indice_poder']
+    est = financas_clubes.clube(tid) if tid is not None else None
+    f = (ctx or {}).get('forca', {}).get(tid)
+    por_forca = max(5, min(98, round((f - 62) * 4.2))) if f else None
+    if por_forca is not None and est:
+        return max(est['indice_poder'], por_forca)
+    if por_forca is not None:
+        reg = local_do_time((ctx or {}).get('mapa'), tid)[0]
+        return min(98, por_forca + (15 if reg == 'Europa' else 0))
+    return est['indice_poder'] if est else 20
+
+
+def custo_estimado(j, ctx):
+    """Quanto o clube dono pediria (euros) e o salário anual que o jogador vai querer."""
+    valor, f, _ = valor_momento(j)
+    if j.get('time_id') is None:
+        return 0, int(round(max(valor * 0.14, 60_000), -3))
+    pedida = 1.0 + indice_clube(j['time_id'], ctx) / 160
+    sal = max(valor * 0.13, 80_000)
+    if local_do_time(ctx.get('mapa'), j['time_id'])[0] == 'Europa':
+        sal *= 1.8                       # salário europeu: para vir, quer ganhar parecido
+    return int(round(valor * pedida, -4)), int(round(sal, -3))
+
+
+def viabilidade(j, ctx):
+    """(chance 0..1, motivo do não). Chance 0 = nem vale a pena tentar (o auxiliar nem cita)."""
+    custo, sal = custo_estimado(j, ctx)
+    tid = j.get('time_id')
+    cgj = j.get('cgj') or 0
+    meu_idx = indice_clube(ctx['meu_tid'], ctx)
+    if custo > ctx['orc'] * 1.05:
+        return 0.0, f'custaria uns {_eur(custo)}, acima do orçamento'
+    if ctx.get('folha_livre') is not None and sal > max(ctx['folha_livre'], 0) * 1.3 + 200_000:
+        return 0.0, f'pediria uns {_eur(sal)} por ano de salário, que a folha não comporta'
+    europa = tid is not None and local_do_time(ctx['mapa'], tid)[0] == 'Europa'
+    idade = j.get('idade') or 25
+    if europa and cgj >= ctx['meu_top'] - 2 and idade < 31:
+        return 0.0, 'joga na Europa e não voltaria agora'
+    if europa and indice_clube(tid, ctx) >= 85 and cgj >= ctx['meu_forca'] and idade < 33:
+        return 0.0, 'peça de um gigante europeu: não sai para cá'
+    if cgj >= ctx['meu_top'] + 6:
+        return 0.0, 'nível acima do elenco: não trocaria de patamar para vir'
+    idx = indice_clube(tid, ctx) if tid is not None else None
+    p = 0.85 if tid is None else 0.5 + (meu_idx - idx) / 120
+    if tid is not None:
+        top = sorted(ctx['por_clube'].get(tid, []), reverse=True)[:3]
+        if top and cgj >= top[-1]:
+            p -= 0.2                       # peça importante do clube
+        if idx >= meu_idx + 20:
+            p -= 0.25                      # clube bem maior: só vende se o jogador forçar
+    if cgj >= ctx['meu_top'] + 3:
+        p -= 0.15
+    if custo > ctx['orc'] * 0.7:
+        p -= 0.15                          # quase todo o orçamento numa compra
+    if europa:
+        p -= 0.2                           # trocar a Europa pela América do Sul pesa para o jogador
+    if idade >= 31:
+        p += 0.1
+    elif idade <= 21:
+        p -= 0.1
+    p = round(max(0.0, min(0.9, p)), 2)
+    if p < 0.08:
+        return 0.0, 'o clube dele não vende e ele não força a saída'
+    return p, None
+
+
+def _eur(v):
+    return f'€ {v / 1e6:.1f} mi'.replace('.', ',') if v >= 1e6 else f'€ {v / 1e3:.0f} mil'
+
+
 def chance(meu_tid, j, pool_clube):
     """Chance (0 a 1) de o diretor fechar o negócio."""
     if j.get('time_id') is None:
@@ -224,7 +346,7 @@ def chance_texto(c):
     return 'muito provável' if c >= 0.75 else 'provável' if c >= 0.55 else 'possível' if c >= 0.35 else 'difícil' if c >= 0.18 else 'muito difícil'
 
 
-def varrer(state, posicoes, pool, meu_tid, elenco, hoje, por_posicao=5):
+def varrer(state, posicoes, pool, meu_tid, elenco, hoje, por_posicao=5, ctx=None):
     """O auxiliar monta o relatório: os melhores candidatos de cada posição pedida."""
     m = _m(state)
     meus = {j['id'] for j in elenco}
@@ -247,7 +369,12 @@ def varrer(state, posicoes, pool, meu_tid, elenco, hoje, por_posicao=5):
             if not j.get('cgj') or j['cgj'] < ref - 2:
                 continue
             f, por = momento(j)
-            c = chance(meu_tid, j, por_clube.get(j.get('time_id')))
+            if ctx:
+                c, _nao = viabilidade(j, ctx)
+                if not c:
+                    continue                 # fora de alcance: o auxiliar nem cita
+            else:
+                c = chance(meu_tid, j, por_clube.get(j.get('time_id')))
             if pos in (m.get('prioridades') or []):
                 c = round(min(0.92, c + 0.08), 2)       # o diretor se empenha nas prioridades do planejamento
             idade = j.get('idade') or 27
@@ -281,30 +408,206 @@ def varrer(state, posicoes, pool, meu_tid, elenco, hoje, por_posicao=5):
                 'estilo': (j.get('ficha') or {}).get('estilo') or j.get('estilo'),
                 'stats': j.get('stats') or {}, 'momento': f, 'momento_por': por,
                 'chance': c, 'chance_texto': chance_texto(c), 'obs': obs,
+                'valor': valor_momento(j)[0], 'regiao': local_do_time((ctx or {}).get('mapa'), j.get('time_id'))[1],
                 'ref': {'nome': tit['nome'], 'cgj': tit['cgj']} if tit else None})
     m['relatorios'].append(rel)
     m['relatorios'] = m['relatorios'][-6:]
     return rel
 
 
+# ---------------------------------------------------------------- busca igual à do jogo
+# posição da ficha (siglas do jogo) -> posições do mercado
+DA_FICHA = {'GO': 'GL', 'ZC': 'ZAG', 'LE': 'LE', 'LD': 'LD', 'VOL': 'VOL', 'MLG': 'MEI', 'MAT': 'MEI', 'MLE': 'ME',
+            'MLD': 'MD', 'PTE': 'PE', 'PTD': 'PD', 'SA': 'ATA', 'CA': 'ATA'}
+
+
+def aptidao(j, pos):
+    """2 = joga bem (A), 1 = quebra o galho (B), 0 = não joga. A posição de origem conta como 2."""
+    if j.get('pos') == pos:
+        return 2
+    return max([v for k, v in (j.get('aptidoes') or {}).items() if DA_FICHA.get(k) == pos] or [0])
+
+
+def _cartao(j, ctx, extra=None):
+    c, nao = viabilidade(j, ctx)
+    custo, sal = custo_estimado(j, ctx)
+    reg, pais, liga = local_do_time(ctx['mapa'], j.get('time_id'))
+    f, por = momento(j)
+    return {'id': j['id'], 'nome': j['nome'], 'pos': j.get('pos'), 'para': j.get('pos'), 'idade': j.get('idade'),
+            'cgj': j.get('cgj'), 'time_id': j.get('time_id'), 'clube': j.get('clube') or 'Sem clube',
+            'regiao': reg, 'pais': pais, 'liga': liga, 'estilo': j.get('estilo'), 'pe': j.get('pe'),
+            'habilidades': j.get('habilidades') or [], 'aptidoes': j.get('aptidoes') or {},
+            'stats': j.get('stats') or {}, 'momento': f, 'momento_por': por, 'valor': custo, 'salario': sal,
+            'chance': c, 'chance_texto': chance_texto(c) if c else 'Fora de alcance', 'nao': nao, **(extra or {})}
+
+
+def filtros_busca(pool, mapa):
+    """Opções da busca: região → país → liga → time, montadas com os times que existem na carreira."""
+    arv = {}
+    for j in pool:
+        reg, pais, liga = local_do_time(mapa, j.get('time_id'))
+        t = arv.setdefault(reg, {}).setdefault(pais, {}).setdefault(liga or '—', {})
+        if j.get('time_id') is not None:
+            t[j['time_id']] = j.get('clube')
+    out = []
+    for reg in REGIOES:
+        if reg not in arv:
+            continue
+        paises = []
+        for pais in sorted(arv[reg]):
+            ligas = [{'nome': lg, 'times': sorted(({'id': i, 'nome': n} for i, n in ts.items()), key=lambda x: x['nome'])}
+                     for lg, ts in sorted(arv[reg][pais].items())]
+            paises.append({'nome': pais, 'ligas': ligas})
+        out.append({'nome': reg, 'paises': paises})
+    return out
+
+
+def buscar(state, pool, ctx, f, meu_tid, limite=30):
+    """Busca do técnico, com os filtros do jogo. Mostra também quem está fora de alcance (com o motivo)."""
+    m = _m(state)
+    mapa = ctx['mapa']
+    res = []
+    for j in pool:
+        if j.get('time_id') == meu_tid or not j.get('cgj'):
+            continue
+        reg, pais, liga = local_do_time(mapa, j.get('time_id'))
+        if f.get('regiao') and reg != f['regiao']:
+            continue
+        if f.get('pais') and pais != f['pais']:
+            continue
+        if f.get('liga') and (liga or '—') != f['liga']:
+            continue
+        if f.get('time') not in (None, '') and str(j.get('time_id')) != str(f['time']):
+            continue
+        if f.get('pos'):
+            ap = aptidao(j, f['pos'])
+            if ap < (2 if f.get('so_a') else 1):
+                continue
+        idade = j.get('idade') or 0
+        if f.get('idade_max') and idade > int(f['idade_max']):
+            continue
+        if f.get('idade_min') and idade < int(f['idade_min']):
+            continue
+        if f.get('cgj_min') and j['cgj'] < int(f['cgj_min']):
+            continue
+        if f.get('pe') and j.get('pe') != f['pe']:
+            continue
+        if f.get('estilo') and j.get('estilo') != f['estilo']:
+            continue
+        if f.get('habilidade') and f['habilidade'] not in (j.get('habilidades') or []):
+            continue
+        if f.get('nome') and f['nome'].lower() not in (j.get('nome') or '').lower():
+            continue
+        cart = _cartao(j, ctx)
+        if f.get('valor_max') and cart['valor'] > float(f['valor_max']) * 1e6:
+            continue
+        if f.get('so_viaveis') and not cart['chance']:
+            continue
+        res.append(cart)
+    res.sort(key=lambda c: (-(1 if c['chance'] else 0), -c['cgj'], c['valor']))
+    m['busca'] = {'filtros': f, 'total': len(res), 'lista': res[:limite]}
+    return m['busca']
+
+
+# ---------------------------------------------------------------- auxiliar observando
+def observar(state, pool, ctx, elenco, hoje, partidas, meu_tid, engine=None, clube=''):
+    """O auxiliar anota jogadores que se destacaram contra nós e, uma vez por semana, alguém em grande fase
+    noutro clube. Só quem é viável (preço, salário e patamar) e melhoraria o elenco."""
+    m = _m(state)
+    obs = m.setdefault('observados', [])
+    vistos = set(m.setdefault('obs_jogos', []))
+    ja = {o['id'] for o in obs}
+    meus = {j['id'] for j in elenco}
+    por_id = {j['id']: j for j in pool}
+    novos = []
+
+    def serve(j):
+        if not j or j['id'] in meus or j['id'] in ja or j.get('time_id') == meu_tid or not j.get('cgj'):
+            return False
+        if (j.get('idade') or 0) > 33:
+            return False
+        tit = _titular_da_posicao(elenco, j.get('pos'))
+        if tit and j['cgj'] < (tit.get('cgj') or 0) - 1:
+            return False
+        return bool(viabilidade(j, ctx)[0])
+
+    for p in partidas or []:
+        chave = f"{p.get('data')}-{p.get('mandante')}-{p.get('visitante')}"
+        if chave in vistos or meu_tid not in (p.get('mandante'), p.get('visitante')):
+            continue
+        vistos.add(chave)
+        adv = p['escalacao_visitante'] if p.get('mandante') == meu_tid else p['escalacao_mandante']
+        melhores = sorted((x for x in adv if (x.get('nota') or 0) >= 7.0), key=lambda x: -(x.get('nota') or 0))
+        for x in melhores:
+            j = por_id.get(x['id'])
+            if serve(j):
+                ref = _titular_da_posicao(elenco, j.get('pos'))
+                novos.append(_cartao(j, ctx, {'motivo': f"Destaque contra nós ({p.get('data')}): nota {x['nota']:.1f}"
+                                              + (f", {x['gols']} gol(s)" if x.get('gols') else ''),
+                                              'quando': d2s(hoje), 'ref': {'nome': ref['nome'], 'cgj': ref['cgj']} if ref else None}))
+                ja.add(j['id'])
+                break
+    m['obs_jogos'] = sorted(vistos)[-60:]
+    sem = m.get('obs_semana')
+    if hoje and (not sem or (hoje - s2d(sem)).days >= 7):
+        m['obs_semana'] = d2s(hoje)
+        fase = []
+        for j in pool:
+            st = j.get('stats') or {}
+            if (st.get('jogos') or 0) < 5:
+                continue
+            f, por = momento(j)
+            if f >= 1.15 and serve(j):
+                fase.append((f, j, por))
+        fase.sort(key=lambda x: -x[0])
+        for f, j, por in fase[:2]:
+            ref = _titular_da_posicao(elenco, j.get('pos'))
+            novos.append(_cartao(j, ctx, {'motivo': 'Grande fase: ' + (', '.join(por) if por else 'números acima da média'),
+                                          'quando': d2s(hoje), 'ref': {'nome': ref['nome'], 'cgj': ref['cgj']} if ref else None}))
+            ja.add(j['id'])
+    if novos:
+        obs.extend(novos)
+        m['observados'] = obs[-12:]
+        linhas = [f"• {c['nome']} ({NOME_POS.get(c['pos'], c['pos'])}, {c['idade']} anos, {c['clube']}): {c['motivo']}."
+                  for c in novos]
+        _msg(engine, d2s(hoje), 'Jogadores que eu observei',
+             'Professor, anotei alguns nomes que valem acompanhar. Todos cabem no nosso bolso, pelo que o diretor '
+             'passou:\n' + '\n'.join(linhas) + '\nSe quiser algum, é só indicar ao diretor na aba Mercado.',
+             clube, de='Auxiliar técnico')
+    return novos
+
+
 # ---------------------------------------------------------------- diretor de futebol (compras)
-def indicar(state, cand_id, hoje, meu_tid, clube, engine=None):
+def indicar(state, cand_id, hoje, meu_tid, clube, engine=None, ctx=None):
     """O técnico indica um candidato do último relatório; o diretor abre a negociação."""
     m = _m(state)
     cand = None
-    for rel in reversed(m['relatorios']):
-        cand = next((c for c in rel['candidatos'] if c['id'] == cand_id), None)
+    fontes = [rel['candidatos'] for rel in reversed(m['relatorios'])]
+    fontes += [(m.get('busca') or {}).get('lista') or [], m.get('observados') or []]
+    for lista in fontes:
+        cand = next((c for c in lista if c['id'] == cand_id), None)
         if cand:
             break
     if not cand:
-        raise ValueError('Jogador não está nos relatórios do auxiliar.')
+        raise ValueError('Jogador não está nos relatórios do auxiliar nem na última busca.')
+    if ctx:
+        chc, nao = viabilidade(cand, ctx)
+        if not chc:
+            raise ValueError(f'O diretor nem abre conversa: {nao}.')
+        cand = {**cand, 'chance': chc}
+    cand.setdefault('para', cand.get('pos'))
     if any(n['jogador']['id'] == cand_id and n['status'] in ('negociando', 'acertada') for n in m['negociacoes']):
         raise ValueError('A diretoria já está cuidando desse jogador.')
     r = random.Random(_seed('neg', cand_id, d2s(hoje)))
-    valor, f, _ = valor_momento(cand)
-    pedida = 1.0 if cand['time_id'] is None else 1.0 + financas_clubes.indice(cand['time_id']) / 200
-    custo = int(round(valor * pedida * r.uniform(0.95, 1.2), -4)) if cand['time_id'] is not None else 0
-    salario = int(round(max(valor * 0.12, 60_000) * r.uniform(0.9, 1.15), -3))
+    if ctx:
+        c0, s0 = custo_estimado(cand, ctx)
+        custo = int(round(c0 * r.uniform(0.95, 1.2), -4))
+        salario = int(round(s0 * r.uniform(0.9, 1.15), -3))
+    else:
+        valor, f, _ = valor_momento(cand)
+        pedida = 1.0 if cand['time_id'] is None else 1.0 + financas_clubes.indice(cand['time_id']) / 200
+        custo = int(round(valor * pedida * r.uniform(0.95, 1.2), -4)) if cand['time_id'] is not None else 0
+        salario = int(round(max(valor * 0.12, 60_000) * r.uniform(0.9, 1.15), -3))
     dias = r.randint(*DIAS_NEGOCIACAO)
     n = {'id': _id(m, 'n'), 'jogador': {k: cand.get(k) for k in ('id', 'nome', 'pos', 'idade', 'cgj', 'time_id', 'clube',
                                                                     'stats', 'momento', 'ref')},
@@ -507,4 +810,5 @@ def view(state, hoje):
         'saidas': [p for p in m['propostas'] if p['status'] in ('aprovada', 'pronta')][::-1],
         'propostas_passadas': [p for p in m['propostas'] if p['status'] in ('recusada', 'expirada')][-6:][::-1],
         'prioridades': m.get('prioridades') or [], 'listados': m.get('listados') or [],
+        'busca': m.get('busca'), 'observados': (m.get('observados') or [])[::-1],
     }

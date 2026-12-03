@@ -231,6 +231,63 @@ def emprestar(state, pid, elenco, hoje, clube, engine=None):
          f"Vamos procurar um clube para {j['nome']} ganhar minutos. Resposta em até {dias} dias.", clube)
 
 
+# ---------------------------------------------------------------- base (4.20)
+def base_decidir(state, pid, acao, juniores, hoje, clube, engine=None):
+    """Decisão do técnico sobre um júnior: 'promover' (subir ao profissional) ou 'emprestar' direto da base.
+    O PES só move o jogador de tabela pela tela Juniores (o save precisa de registros novos em várias tabelas);
+    o app guarda a decisão, avisa o passo no jogo e confere no próximo save."""
+    g = _g(state)
+    base = g.setdefault('base', {})
+    j = next((x for x in juniores or [] if x['id'] == pid), None)
+    if not j:
+        raise ValueError('Jogador não está no time de juniores.')
+    ds = d2s(hoje)
+    if acao == 'promover':
+        base[str(pid)] = {'id': pid, 'nome': j['nome'], 'pos': j.get('pos'), 'acao': 'promover', 'data': ds,
+                          'status': 'aguardando_jogo'}
+        _msg(engine, ds, f"Base: {j['nome']} sobe ao profissional",
+             f"Combinado, professor. Para o jogo reconhecer, faça a promoção no PES: Juniores > {j['nome']} > "
+             f"Promover. No próximo save o app confirma, ele ganha moral e a imprensa noticia.", clube)
+    elif acao == 'emprestar':
+        if any(e['id'] == pid and e['status'] in ('negociando', 'acertado', 'pronta') for e in g['emprestimos']):
+            raise ValueError('A diretoria já procura clube para ele.')
+        emprestar(state, pid, [{**j, 'nome': j['nome']}], hoje, clube, engine)
+        g['emprestimos'][-1]['da_base'] = True
+        base[str(pid)] = {'id': pid, 'nome': j['nome'], 'pos': j.get('pos'), 'acao': 'emprestar', 'data': ds,
+                          'status': 'emprestimo'}
+    else:
+        raise ValueError('Ação inválida.')
+    return base[str(pid)]
+
+
+def base_conferir(state, elenco, hoje, clube, engine=None):
+    """Promoções combinadas que já apareceram no elenco do save: confirma, dá moral e vira notícia."""
+    from .gestao import moral_ajuste
+    g = _g(state)
+    ids = {j['id'] for j in elenco}
+    feitos = []
+    for b in (g.get('base') or {}).values():
+        if b['acao'] == 'promover' and b['status'] == 'aguardando_jogo' and b['id'] in ids:
+            b.update(status='promovido', confirmado=d2s(hoje))
+            moral_ajuste(state, b['nome'], 1, d2s(hoje), 'promovido ao profissional', 21)
+            m = state.setdefault('mundo', {}).setdefault('noticias', [])
+            m.append({'data': d2s(hoje), 'tipo': 'jog_elogio', 'jogador': b['nome'], 'destaque': True, 'fonte': 'Setorista',
+                      'titulo': f"Cria da base, {b['nome']} sobe ao profissional do {clube}"})
+            _msg(engine, d2s(hoje), f"{b['nome']} já está no profissional",
+                 f"Confirmado no save: {b['nome']} treina com o elenco principal. Chegou motivado.", clube)
+            feitos.append(b['nome'])
+    return feitos
+
+
+def base_emprestaveis(juniores, prontos_ids, g):
+    """Juniores com idade e nível para rodar emprestados (não prontos para o profissional)."""
+    ja = {e['id'] for e in g['emprestimos'] if e['status'] in ('negociando', 'acertado', 'pronta', 'emprestado')}
+    out = [j for j in juniores or [] if j['id'] not in prontos_ids and j['id'] not in ja
+           and (j.get('idade') or 0) >= 17 and (j.get('cgj') or 0) >= 58]
+    return [{'id': j['id'], 'nome': j['nome'], 'pos': j.get('pos'), 'idade': j.get('idade'), 'cgj': j.get('cgj')}
+            for j in sorted(out, key=lambda x: -(x.get('cgj') or 0))[:6]]
+
+
 def processar_emprestimos(state, hoje, jan, clube, engine=None, stats_todos=None):
     g = _g(state)
     for e in g['emprestimos']:

@@ -398,6 +398,7 @@ dialog select,dialog input{width:100%}
 .mk-jan{display:flex;gap:14px;align-items:center;flex-wrap:wrap}.mk-jan .big{font-size:22px;font-weight:700}
 .mk-chips{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}.mk-chips a{cursor:pointer;padding:6px 12px;border-radius:16px;border:1px solid var(--line,rgba(255,255,255,.15));font-size:13px}
 .mk-chips a.on{background:var(--lime);color:#06210f;border-color:transparent;font-weight:700}
+.mk-c.fora{opacity:.6}
 .mk-c{border:1px solid var(--line,rgba(255,255,255,.12));border-radius:14px;padding:12px 14px;margin:8px 0;display:grid;grid-template-columns:52px 1fr auto;gap:12px;align-items:center}
 .mk-c .cg{font-size:22px;font-weight:800;text-align:center;line-height:1}.mk-c .cg small{display:block;font-size:10px;color:var(--mut);font-weight:600;margin-top:3px}
 .mk-c b{font-size:15px}.mk-c .meta{font-size:12px;color:var(--mut);margin-top:2px}.mk-c .nums{font-size:12px;margin-top:5px;display:flex;gap:10px;flex-wrap:wrap}
@@ -1808,6 +1809,37 @@ async function mkIndicar(id,nome){if(!confirm(`Indicar ${nome} à diretoria? O d
 async function mkCancelar(id){if(!confirm('Pedir à diretoria para encerrar essa negociação?'))return;try{const r=await api('/api/mercado/cancelar',{id});S.mercado=r.mercado;rMercado()}catch(x){}}
 async function mkResp(id,ap,nome){if(!confirm(ap?`Aprovar a venda de ${nome}?`:`Recusar a proposta por ${nome}?`))return;
   try{const r=await api('/api/mercado/responder',{id,aprovar:ap});S.mercado=r.mercado;rMercado();toast(ap?'Venda aprovada.':'Proposta recusada.')}catch(x){}}
+const APT={2:'A',1:'B'};
+const POSF={GO:'GL',ZC:'ZAG',LE:'LE',LD:'LD',VOL:'VOL',MLG:'MC',MAT:'MAT',MLE:'ME',MLD:'MD',PTE:'PE',PTD:'PD',SA:'SA',CA:'CA'};
+function mkCard(c,extra){const ap=Object.entries(c.aptidoes||{}).filter(([k,v])=>v).map(([k,v])=>`<span class="pill" title="aptidão ${APT[v]}">${POSF[k]||k} ${APT[v]}</span>`).join(' ');
+  return `<div class="mk-c${c.chance?'':' fora'}"><div class="cg">${c.cgj}<small>CGJ</small></div><div><b>${esc(c.nome)}</b> <span class="pill">${esc(c.pos||'')}</span> ${ap}
+   <div class="meta">${esc(c.clube)}${c.pais&&c.pais!='Sem clube'?' · '+esc(c.pais):''}${c.liga?' · '+esc(c.liga):''} · ${c.idade||'?'} anos${c.estilo?' · '+esc(c.estilo):''}${c.pe?' · pé '+esc(c.pe):''}</div>
+   <div class="meta">Valor estimado <b style="color:var(--txt)">${c.valor?eurM(c.valor):'sem custo (livre)'}</b>${c.salario?` · salário pedido ~${eurM(c.salario)}/ano`:''}</div>
+   ${(c.habilidades||[]).length?`<div class="meta" style="font-size:11px">${c.habilidades.slice(0,6).map(esc).join(' · ')}${c.habilidades.length>6?' …':''}</div>`:''}
+   <div class="nums">${mkNums(c.stats)}</div>${extra||''}${c.nao?`<div class="obs"><span style="color:var(--red)">✗ ${esc(c.nao)}</span></div>`:''}</div>
+   <div class="acts">${c.chance?mkCh(c.chance_texto)+`<button class="lime" onclick="mkIndicar(${c.id},'${esc(c.nome).replace(/'/g,"\\'")}')">Indicar ao diretor</button>`:'<span class="pill off">fora de alcance</span>'}</div></div>`}
+let MKB={so_viaveis:true};
+function rBusca(M){const F=M.filtros;const B=M.busca;
+  if(!F)return `<div class="box" style="margin-top:14px"><h3>🔎 Buscar jogadores</h3><div class="empty" style="font-size:12px">Peça um relatório ao auxiliar primeiro: é ele que carrega a lista de jogadores de todos os clubes.</div></div>`;
+  const reg=F.find(r=>r.nome==MKB.regiao),pais=reg&&reg.paises.find(p=>p.nome==MKB.pais),liga=pais&&pais.ligas.find(l=>l.nome==MKB.liga);
+  const sel=(k,arr,ph)=>`<select onchange="mkF('${k}',this.value)"><option value="">${ph}</option>${arr.map(o=>{const v=typeof o=='object'?o.v:o,n=typeof o=='object'?o.n:o;return `<option value="${esc(String(v))}" ${String(MKB[k]??'')==String(v)?'selected':''}>${esc(n)}</option>`}).join('')}</select>`;
+  const inp=(k,ph,w)=>`<input type="number" placeholder="${ph}" value="${MKB[k]??''}" style="width:${w||90}px" onchange="mkF('${k}',this.value,1)">`;
+  let h=`<div class="box" style="margin-top:14px"><h3>🔎 Buscar jogadores <small>como no jogo: região, país, liga e time, com as aptidões da ficha</small></h3>
+   <div class="fx" style="flex-wrap:wrap;gap:8px">${sel('regiao',F.map(r=>r.nome),'Todas as regiões')}${reg?sel('pais',reg.paises.map(p=>p.nome),'Todos os países'):''}${pais?sel('liga',pais.ligas.map(l=>l.nome),'Todas as ligas'):''}${liga?sel('time',liga.times.map(t=>({v:t.id,n:t.nome})),'Todos os times'):''}</div>
+   <div class="fx" style="flex-wrap:wrap;gap:8px;margin-top:8px">${sel('pos',(M.posicoes||[]).map(p=>({v:p.sigla,n:p.nome})),'Qualquer posição')}
+    <label style="font-size:12px"><input type="checkbox" ${MKB.so_a?'checked':''} onchange="mkF('so_a',this.checked,1)"> só aptidão A</label>
+    ${inp('idade_min','idade mín.',110)}${inp('idade_max','idade máx.',110)}${inp('cgj_min','CGJ mín.',100)}${inp('valor_max','até € mi',100)}
+    ${sel('pe',['direito','esquerdo'],'Qualquer pé')}${sel('estilo',M.estilos||[],'Qualquer estilo')}${sel('habilidade',M.habilidades||[],'Qualquer habilidade')}
+    <input placeholder="nome" value="${esc(MKB.nome||'')}" style="width:120px" onchange="mkF('nome',this.value,1)">
+    <label style="font-size:12px"><input type="checkbox" ${MKB.so_viaveis?'checked':''} onchange="mkF('so_viaveis',this.checked,1)"> só quem o diretor consegue trazer</label>
+    <button class="lime" onclick="mkBuscar()">Buscar</button></div>`;
+  if(B)h+=`<h4 class="mk-pos" style="margin-top:16px">${B.total} JOGADOR(ES)${B.total>B.lista.length?' · mostrando os '+B.lista.length+' primeiros':''}</h4>`+(B.lista.length?B.lista.map(c=>mkCard(c)).join(''):'<div class="empty" style="font-size:12px">Ninguém com esses filtros.</div>');
+  return h+`</div>`}
+function mkF(k,v,sem){if(v===''||v===false)delete MKB[k];else MKB[k]=v;
+  if(k=='regiao'){delete MKB.pais;delete MKB.liga;delete MKB.time}if(k=='pais'){delete MKB.liga;delete MKB.time}if(k=='liga')delete MKB.time;
+  if(!sem)rMercado()}
+async function mkBuscar(){try{const r=await api('/api/mercado/buscar',{filtros:MKB});if(r.mercado){S.mercado=r.mercado;rMercado()}else load()}catch(x){}}
+async function baseAc(id,acao,nome){if(!confirm(acao=='promover'?`Subir ${nome} ao profissional?`:`Emprestar ${nome} direto da base?`))return;try{await api('/api/elenco/base',{id,acao});toast(acao=='promover'?'Agora promova no jogo: Juniores › Promover.':'A diretoria vai procurar um clube.');load()}catch(x){}}
 function rMercado(){const box=$('mercBox');if(!box)return;const M=S.mercado;
   if(!M){box.innerHTML='<div class="box"><div class="empty">O mercado abre quando o app ler a carreira.</div></div>';return}
   const J=M.janela||{};const ddmm=s=>s?dt(s):'—';
@@ -1838,10 +1870,16 @@ function rMercado(){const box=$('mercBox');if(!box)return;const M=S.mercado;
     for(const P of R.posicoes){const cs=R.candidatos.filter(c=>c.para==P.pos);
       h+=`<div class="mk-pos">${esc(P.nome.toUpperCase())} · ${P.titular?`hoje: ${esc(P.titular)} (CGJ ${P.titular_cgj})`:'sem titular de ofício'} · ${P.achados} opções analisadas</div>`;
       h+=cs.length?cs.map(c=>`<div class="mk-c"><div class="cg">${c.cgj}<small>CGJ</small></div><div><b>${esc(c.nome)}</b> <span class="pill">${esc(c.pos||'')}</span>
-        <div class="meta">${esc(c.clube)} · ${c.idade||'?'} anos${c.estilo?' · '+esc(c.estilo):''}</div><div class="nums">${mkNums(c.stats)}</div>
+        <div class="meta">${esc(c.clube)}${c.regiao&&c.regiao!='Sem clube'?' · '+esc(c.regiao):''} · ${c.idade||'?'} anos${c.estilo?' · '+esc(c.estilo):''}${c.valor?' · valor ~'+eurM(c.valor):''}</div><div class="nums">${mkNums(c.stats)}</div>
         <div class="obs">${(c.obs||[]).map(x=>`<span>${esc(x)}</span>`).join('')}</div></div>
         <div class="acts">${mkCh(c.chance_texto)}<button class="lime" onclick="mkIndicar(${c.id},'${esc(c.nome).replace(/'/g,"\\'")}')">Indicar à diretoria</button></div></div>`).join(''):'<div class="empty" style="font-size:12px">Ninguém melhor que o titular atual nessa posição.</div>'}}
   h+=`</div>`;
+  // observados pelo auxiliar
+  const OB=M.observados||[];
+  h+=`<div class="box" style="margin-top:14px"><h3>👀 Observados pelo auxiliar <small>destaques contra nós e jogadores em grande fase noutros clubes, só quem cabe no bolso</small></h3>
+   ${OB.length?OB.map(c=>mkCard(c,`<div class="obs"><span>${esc(c.motivo||'')}</span>${c.ref?`<span>hoje: ${esc(c.ref.nome)} (CGJ ${c.ref.cgj})</span>`:''}</div>`)).join(''):'<div class="empty" style="font-size:12px">O auxiliar anota nomes depois de cada jogo e uma vez por semana. Nada ainda.</div>'}</div>`;
+  // busca igual à do jogo
+  h+=rBusca(M);
   // diretoria
   const lista=(t,arr,f)=>`<h4 class="mk-pos">${t}</h4>`+(arr.length?arr.map(f).join(''):'<div class="empty" style="font-size:12px">Nada por enquanto.</div>');
   const st={negociando:'negociando',acertada:'acertada · chega na janela',pronta:'pronta · aguardando gravação no save',aprovada:'vendida · sai na janela',fracassou:'não deu certo',cancelada:'cancelada'};
@@ -1885,7 +1923,13 @@ function rComissao(){const box=$('comBox');if(!box)return;const C=S.comissao;
     return `<div class="ev"><div class="ic">🎯</div><div style="flex:1"><b>${esc(m.nome)}</b> · ${esc(m.texto)}<small>até ${dt(m.fim)} · ${m.tipo=='nota'?'média atual '+nx(m.progresso||0):'feito: '+(m.progresso||0)+' de '+m.alvo}</small><div class="bar" style="margin-top:6px;height:6px;border-radius:4px;background:var(--panel2)"><i style="display:block;height:100%;width:${pct}%;background:var(--lime);border-radius:4px"></i></div></div></div>`}).join(''):'<div class="empty">Sem metas ativas.</div>'}
     ${MP.length?`<h4 class="mk-pos">ANTERIORES</h4>${MP.map(m=>`<div class="ev"><div class="ic">${m.status=='cumprida'?'✅':'❌'}</div><div><b>${esc(m.nome)}</b> · ${esc(m.texto)}<small>${m.status=='cumprida'?'cumprida':'não cumprida'}</small></div></div>`).join('')}`:''}</div>`;
   const B=C.base||[];
-  h+=`<div class="box" style="margin-top:14px"><h3>Base <small>juniores prontos para o profissional</small></h3>${B.length?B.map(j=>`<div class="mk-c"><div class="cg">${j.cgj}<small>CGJ</small></div><div><b>${esc(j.nome)}</b> <span class="pill">${esc(j.pos||'')}</span><div class="meta">${j.idade||'?'} anos</div><div class="obs">${esc(j.motivo)}</div></div><div class="acts"><span class="mk-ch a">pronto</span></div></div>`).join('')+'<p style="font-size:12px;color:var(--mut)">A promoção é feita no jogo (Juniores → promover). O app reconhece no próximo save.</p>':'<div class="empty">Nenhum júnior pronto agora.</div>'}</div>`;
+  {const DEC=C.base_decisoes||{},BE=C.base_emprestaveis||[];
+   const acB=j=>{const d=DEC[j.id];if(d&&d.acao=='promover')return d.status=='promovido'?'<span class="mk-ch a">✓ promovido</span>':'<span class="pill wait">promova no jogo: Juniores › Promover</span>';
+     if(d&&d.acao=='emprestar')return '<span class="pill wait">diretoria procurando clube</span>';
+     return `<button class="lime" onclick="baseAc(${j.id},'promover','${esc(j.nome).replace(/'/g,"\\'")}')">Promover</button><button class="ghost" onclick="baseAc(${j.id},'emprestar','${esc(j.nome).replace(/'/g,"\\'")}')">Emprestar direto da base</button>`};
+   h+=`<div class="box" style="margin-top:14px"><h3>Base <small>juniores prontos para o profissional</small></h3>${B.length?B.map(j=>`<div class="mk-c"><div class="cg">${j.cgj}<small>CGJ</small></div><div><b>${esc(j.nome)}</b> <span class="pill">${esc(j.pos||'')}</span><div class="meta">${j.idade||'?'} anos</div><div class="obs">${esc(j.motivo)}</div></div><div class="acts">${acB(j)}</div></div>`).join(''):'<div class="empty">Nenhum júnior pronto agora.</div>'}
+    ${BE.length?`<h4 class="mk-pos" style="margin-top:14px">PODEM GANHAR RODAGEM EMPRESTADOS</h4>`+BE.map(j=>`<div class="mk-c"><div class="cg">${j.cgj}<small>CGJ</small></div><div><b>${esc(j.nome)}</b> <span class="pill">${esc(j.pos||'')}</span><div class="meta">${j.idade||'?'} anos</div></div><div class="acts">${acB(j)}</div></div>`).join(''):''}
+    <p style="font-size:12px;color:var(--mut)">Promover: o app combina com a diretoria e você confirma no PES (Juniores › Promover); no próximo save ele aparece no elenco, ganha moral e vira notícia. Emprestar direto da base: o diretor de futebol procura um clube para ele jogar a temporada.</p></div>`}
   box.innerHTML=h}
 function rGestao(){const box=$('gesBox');if(!box)return;const G=S.gestao_elenco;
   if(!G){box.innerHTML='<div class="box"><div class="empty">A gestão do elenco começa quando o app ler a carreira.</div></div>';return}
@@ -2028,7 +2072,8 @@ JOGO_R.log=()=>{const M=S.matchday||{},L=M.logistica||{};
   if(!L.fora)return '<div class="box"><div class="empty">O próximo jogo é em casa: sem viagem.</div></div>';
   return `<div class="box"><h3>Viagem para ${esc((M.proximo||{}).mn||'')} <small>${(L.km||0).toLocaleString('pt-BR')} km${L.altitude?' · '+L.altitude.toLocaleString('pt-BR')+' m de altitude':''}</small></h3>
    <div class="cartas">${Object.entries(L.opcoes||{}).map(([k,o])=>`<button class="cartat ${L.escolha==k?'on':''}" data-logi="${k}"><b>${esc(o.nome)}</b><em>${eurM(o.custo)}</em><span>${k=='comercial'?'Desgaste normal da viagem e da altitude.':k=='fretado'?'Metade do desgaste da viagem; volta mais rápido.':'Chega dias antes: a altitude não pesa. A semana fora tira um pouco de moral.'}</span></button>`).join('')}</div>
-   <p style="font-size:12px;color:var(--mut)">O custo sai do orçamento de transferências. Trocar a escolha devolve a diferença. Sem escolha, o clube vai de voo comercial.</p></div>`};
+   ${L.motivo_auto?`<p style="font-size:13px;margin:10px 0 0">🧳 <b>O diretor de futebol escolheu:</b> ${esc(L.motivo_auto)}.</p>`:''}
+   <p style="font-size:12px;color:var(--mut)">O diretor de futebol decide sozinho pelo custo e pelo desgaste do grupo (no máximo 3% do orçamento numa viagem). O custo sai do orçamento de transferências; se você trocar, a diferença volta.</p></div>`};
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-logi]');if(!b)return;try{await api('/api/logistica',{tipo:b.dataset.logi});toast('Viagem definida.');await load()}catch(x){}});
 JOGO_R.bil=()=>{const B=S.bilheteria||{};const F=B.faixas||{};
   return `<div class="box"><h3>Bilheteria e sócio-torcedor</h3>
