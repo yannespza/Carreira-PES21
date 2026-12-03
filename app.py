@@ -9,6 +9,7 @@ from core import campeonatos, escudos, jogadores
 from core import marketing, ingame, cena, imprensa, tecnico, estudio, savedata, kits, sim, mundo, times, gestao, numeros
 from core import rivais, vestiario, estrutura, diretoria, retro, tecnico_carreira, ranking, medico, aovivo, sumulas
 from core import assessor, dirigentes, diretor, presidente, escalacao, posicao, copia_remota, mercado
+from core import jogovivo
 from core import comissao, gestao_elenco, clube_eventos, premios, matchday, cidades, tribunal, dossie, fadiga, forca, bilheteria, museu, olheiros, financas_clubes, conselho
 from core.logos import LogoBank
 
@@ -294,6 +295,12 @@ class App:
         if CFG.get('ao_vivo', True) and CFG.get('pasta_jogo') and os.path.isdir(CFG.get('pasta_jogo', '')):
             try:
                 aovivo.instalar(CFG.get('pasta_jogo', ''), os.path.join(DATA, 'backups_save'), log)
+            except Exception:
+                log(traceback.format_exc())
+        # pesquisa do Master League na memória do jogo aberto (aplicar sem recarregar a carreira)
+        if CFG.get('jogo_vivo', True) and CFG.get('pasta_jogo') and os.path.isdir(os.path.join(CFG.get('pasta_jogo', ''), 'modules')):
+            try:
+                jogovivo.instalar(CFG.get('pasta_jogo', ''), os.path.join(DATA, 'backups_save'), log)
             except Exception:
                 log(traceback.format_exc())
         # módulos de pesquisa antigos (busca de estatísticas e leitor de memória): saem do jogo
@@ -838,7 +845,8 @@ class App:
                     mods.append({'nome': m_.group(1), 'nosso': m_.group(1).startswith('AppCarreira')})
         except OSError:
             pass
-        return {'gravacao': self.estado_gravacao(), 'backups': self.backups_view(), 'slots': self.slots_view(),
+        jv = jogovivo.situacao(CFG.get('pasta_jogo', '')) if CFG.get('pasta_jogo') else {}
+        return {'memoria': jv, 'gravacao': self.estado_gravacao(), 'backups': self.backups_view(), 'slots': self.slots_view(),
                 'modulos': mods,
                 'briefing': self.briefing_texto(), 'aovivo': self.aovivo.estado(self.names),
                 'restauracoes': (self.state or {}).get('restauracoes', [])[-5:][::-1]}
@@ -3560,6 +3568,11 @@ class H(BaseHTTPRequestHandler):
                     with LOCK:
                         A.lesao_no_jogo(body.get('id'))
                         A.persist()
+                    return self.send(200, {'ok': True})
+                if u.path == '/api/sistema/memoria':
+                    if not CFG.get('pasta_jogo'):
+                        return self.send(400, {'erro': 'Pasta do jogo não configurada.'})
+                    jogovivo.pedir_copia(CFG['pasta_jogo'])
                     return self.send(200, {'ok': True})
                 if u.path == '/api/dm/teste_codigos':
                     with LOCK:

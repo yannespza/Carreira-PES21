@@ -766,3 +766,12 @@ VERSÃO 4.15.1 · correções da revisão
 - Carreira do técnico: o quadro do mercado de técnicos (propostas de outros clubes) não aparecia — outra parte da
   tela usava o mesmo nome por dentro e apagava ele. Corrigido.
 - Tirada uma função repetida da tela (iniciais dos nomes) que podia travar com nome vazio.
+
+VERSÃO 4.16.0 · primeiro passo para aplicar com o jogo aberto
+- Novo módulo do Sider: AppCarreiraJogo.lua (o app instala sozinho). Ele usa a mesma técnica do "Master League
+  Budget Manager": quando você abre o menu de Negociações do Master League, ele fica sabendo onde está o Master
+  League na memória do jogo.
+- Aba Sistema > "Jogo aberto · pesquisa da memória": botão "Copiar memória do jogo". Ele copia essa parte da memória
+  para um arquivo, para eu descobrir onde ficam lesão, seta e dinheiro com o jogo rodando. Por enquanto só lê e copia;
+  não muda nada no jogo.
+- Para o módulo carregar, o PES precisa ser aberto de novo depois desta versão.

@@ -967,12 +967,17 @@ function go(t){tab=t;document.querySelectorAll('#nav a').forEach(a=>a.classList.
 // ---------- aba Sistema: segurança das gravações, espaço de teste, cópias, Sider
 let SIS=null,SISt=0;
 async function carregarSistema(){SISt=Date.now();try{SIS=await api('/api/sistema');if(document.activeElement&&document.activeElement.id=='sisDest')return;rSistema()}catch(e){}}
+async function pedirMemoria(){try{await api('/api/sistema/memoria',{});toast('Pedido enviado. Com o PES aberto no Master League (depois de abrir Negociações), a cópia sai em segundos.');setTimeout(()=>{carregarSistema()},4000)}catch(e){}}
 function rSistema(){const el=$('sisBox');if(!el||!SIS)return;const G=SIS.gravacao||{},T=SIS.slots||{},bks=SIS.backups||[];
   const cor={verde:'Pode gravar à vontade.',ambar:'O app grava normalmente (dinheiro, escalação). Para valer no jogo, volte ao menu do PES e carregue a carreira. Desfazer e criar o espaço de teste pedem o jogo fechado.',vermelho:'Com a partida rolando o jogo segura a carreira na memória e grava por cima depois. O app guarda o que tiver para gravar e grava sozinho quando o jogo acabar.'};
   const dm=s=>s?s.slice(8,10)+'/'+s.slice(5,7)+'/'+s.slice(0,4):'—';
   const atual=(T.espacos||[]).find(x=>x.atual)||{};
   const livresOpc=(T.espacos||[]).filter(x=>!x.atual).map(x=>`<option value="${x.arquivo}">Espaço ${x.espaco}${x.existe?` · ${esc(x.nome||'')} ${esc(x.clube||'')} ${x.data?dm(x.data):''} (vai ser substituído)`:' · vazio'}</option>`).join('');
-  el.innerHTML=`
+  el.innerHTML=`${(()=>{const J=SIS.memoria||{};return `<div class="box"><h3>Jogo aberto · pesquisa da memória <small>para aplicar sem recarregar a carreira</small></h3>
+   <p style="font-size:13px">Passo 1: no PES, entre no Master League e abra o menu de <b>Negociações</b> uma vez. Passo 2: clique abaixo. O módulo do app copia a memória do Master League em uns segundos (arquivo de ~24 MB na pasta GOGOSZ\\AppCarreira do jogo) para eu estudar.</p>
+   <button onclick="pedirMemoria()">Copiar memória do jogo</button>
+   <p style="font-size:12px;color:var(--mut);margin-top:6px">${J.pedido?'Pedido enviado: esperando o jogo. ':''}${J.situacao?esc(J.situacao)+'. ':''}${J.hora?'Última cópia: '+esc(J.hora)+(J.tamanho?' ('+(J.tamanho/1048576).toFixed(1)+' MB)':''):'Nenhuma cópia ainda.'}</p></div>`})()}
+
   <div class="box"><h3>Gravação no save <small>${esc(G.slot||'')}</small></h3>
     <div class="sislin"><span><i class="dot ${G.cor}"></i><b>${esc(G.texto||'')}</b></span></div>
     <p style="font-size:13px;color:var(--mut);margin-top:8px">${cor[G.cor]||''}</p></div>
