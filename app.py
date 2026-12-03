@@ -1447,7 +1447,9 @@ class App:
                         'hist': gr.get('hist', [])[-30:]},
             'retro': ret, 'tecnico': {**tecnico_carreira.view(tecnico_carreira.carregar(DATA)),
                                       'arquivadas': tecnico_carreira.arquivadas(DATA)},
-            'medico': medico.view(st, hoje, {j['id'] for j in (self.elenco or [])} or None),
+            'medico': {**medico.view(st, hoje, {j['id'] for j in (self.elenco or [])} or None),
+                       'no_jogo_confirmado': 'lesao_jogo' in CFG.get('gravacoes_confirmadas', []),
+                       'no_jogo_teste': bool(self.no_slot_teste())},
             'energia': medico.view_energia(st, getattr(self, 'energia', {}) or {}, self.elenco),
             'ranking': self.ranking_view(),
         }
@@ -1629,6 +1631,51 @@ class App:
         except Exception:
             pass
         self.status['aviso'] = 'Escalação: capitão e batedores gravados no save. Volte ao menu do PES e carregue a carreira para valer.'
+
+    def lesao_no_jogo(self, ev_id):
+        """Leva uma lesão do departamento médico do app para o jogo: lista de afastados + mensagem do médico com a
+        data de volta (o PES conta os dias por ela). Gravação nova: só no espaço de teste até confirmar."""
+        car = self.career
+        st = self.state or {}
+        if not car or not st.get('data'):
+            raise ValueError('O app ainda não leu o save.')
+        ev = next((e for e in (st.get('gestao') or {}).get('eventos', []) if e.get('id') == ev_id), None)
+        if not ev or ev.get('tipo') != 'lesao':
+            raise ValueError('Essa lesão não existe mais no departamento médico.')
+        hoje = st['data']
+        if ev['volta'] <= hoje:
+            raise ValueError(f"{ev['jogador']} já está liberado pelo departamento médico.")
+        if (ev.get('no_jogo') or {}).get('volta') == ev['volta']:
+            raise ValueError(f"{ev['jogador']} já está afastado no jogo até essa data.")
+        self.gravacao_liberada('lesao_jogo')
+        if os.path.getmtime(car.path) != car.mtime:
+            raise ValueError('O jogo salvou de novo. Espere o app ler o save e tente outra vez.')
+        d = bytes(car.sf.data)
+        ids = [j['id'] for j in self.elenco or []]
+        cont = savedata.contratos_clube(d, ids).get(ev['jogador_id'])
+        if not cont:
+            raise ValueError(f"Não achei o registro de {ev['jogador']} no save.")
+        # campeonato do último jogo do clube (o jogador fica fora de todos, mas o jogo anota um)
+        comp = 17
+        meus = [p for p in getattr(self, '_partidas', None) or [] if self.tid() in (p['mandante'], p['visitante'])
+                and p['data'] <= hoje and p.get('escalacao_mandante')]
+        if meus:
+            comp = max(meus, key=lambda p: p['data'])['torneio'] & 0x3FF
+        dia = min(ev['data'], hoje)
+        desfazer = savedata.preparar_lesao(car.sf.data, ev['jogador_id'], cont['nreg'], dia, ev['volta'], comp)
+        try:
+            car.write(os.path.join(DATA, 'backups_save'), log, f"lesão no jogo: {ev['jogador']}")
+        except Exception:
+            for o, b in desfazer:
+                car.sf.data[o:o + len(b)] = b
+            raise
+        self.save_mtime = car.mtime
+        self._afastados_jogo(car, None)
+        ev['no_jogo'] = {'em': hoje, 'volta': ev['volta']}
+        log('lesão gravada no jogo:', ev['jogador'], 'volta', ev['volta'])
+        self.status['aviso'] = (f"{ev['jogador']} foi afastado no jogo até {sim.s2d(ev['volta']).strftime('%d/%m/%Y')}. "
+                                'Volte ao menu do PES e carregue a carreira: ele deve aparecer lesionado no plano de jogo '
+                                'e chega uma mensagem do médico.')
 
     def formacoes_catalogo(self):
         """Todas as formações dos times do patch (lidas do EDIT), em cache até o EDIT mudar."""
@@ -2087,6 +2134,17 @@ class App:
                 return None
         return open(p, 'rb').read()
 
+    def _taxa_transf(self):
+        """'Taxa de transferência' da tela Saldo da conta do jogo: vendas menos compras da temporada (começa no meio
+        do ano), pelos valores lidos do save. Conferido em 24/01/2027: −€ 29.180.000, igual ao jogo."""
+        st = self.state or {}
+        if not st.get('data'):
+            return None
+        d = sim.s2d(st['data'])
+        ini = f'{d.year if d.month >= 6 else d.year - 1}-06-01'
+        trs = [t for t in (st.get('gestao') or {}).get('transferencias', []) if t.get('fonte') == 'save' and t['data'] >= ini]
+        return sum((t['valor'] if t['tipo'] == 'saida' else -t['valor']) for t in trs)
+
     def _nome_clube(self, tid):
         if tid is None:
             return ''
@@ -2529,7 +2587,7 @@ class App:
                        'tecnico_nome': CFG.get('tecnico_nome', ''), 'primeira': not CFG.get('configurado')},
             'clube': self.clube() if (self.time or self.state is not None or CFG.get('clube')) else '', 'time': self.time_view(),
             'moeda': {'cod': sim.MOEDA['cod'], 'simbolo': sim.moeda()[0], 'taxa': sim.moeda()[1],
-                      'opcoes': {k: v[0] for k, v in sim.MOEDAS.items()}}, 'elenco': self.elenco_view(), 'mercado': self.mercado_view(), **self.extras_view(), 'moral_data': self.moral_data, 'data': st.get('data'), 'dinheiro': st.get('dinheiro', {}),
+                      'opcoes': {k: v[0] for k, v in sim.MOEDAS.items()}}, 'elenco': self.elenco_view(), 'mercado': self.mercado_view(), **self.extras_view(), 'moral_data': self.moral_data, 'data': st.get('data'), 'dinheiro': st.get('dinheiro', {}), 'taxa_transf': self._taxa_transf(),
             'atratividade': eng.atratividade() if eng else None, 'forma': eng.forma() if eng else '',
             'partidas': partidas[::-1], 'tabela': st.get('tabela'),
             'linha_tempo': [{**p, 'mandante_nome': nm(p['mandante']), 'visitante_nome': nm(p['visitante']),
@@ -3316,6 +3374,11 @@ class H(BaseHTTPRequestHandler):
                     if pr.get('custo'):
                         A.aplicar_creditos()
                     A.persist(); return self.send(200, {'ok': True, 'processo': pr})
+                if u.path == '/api/dm/no_jogo':
+                    with LOCK:
+                        A.lesao_no_jogo(body.get('id'))
+                        A.persist()
+                    return self.send(200, {'ok': True})
                 if u.path == '/api/dm/cancelar':
                     ev_ = A.state.setdefault('gestao', {}).setdefault('eventos', [])
                     alvo = next((e for e in ev_ if e.get('id') == body.get('id') and str(e.get('id', '')).startswith('fad')), None)
@@ -3393,7 +3456,7 @@ class H(BaseHTTPRequestHandler):
                     return self.send(200, {'ok': True})
                 if u.path == '/api/sistema/confirmar':
                     tipo = body.get('tipo')
-                    if tipo not in ('bola_parada',):
+                    if tipo not in ('bola_parada', 'lesao_jogo'):
                         raise ValueError('Tipo de gravação desconhecido.')
                     conf = CFG.setdefault('gravacoes_confirmadas', [])
                     if body.get('ok', True) and tipo not in conf:

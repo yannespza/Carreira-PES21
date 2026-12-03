@@ -66,7 +66,7 @@ def contratos_clube(data: bytes, pids):
                 vistos.add(k)
                 if m[k]:
                     out.setdefault(int(a[k]), {'salario': int(a[k + 1]) * UNIT, 'rescisao': int(a[k + 2]) * UNIT,
-                                               'fim': _data_cod(int(a[k + 3]))})
+                                               'fim': _data_cod(int(a[k + 3])), 'nreg': int(a[k - 1]) & 0xFFFF})
                 k += 12
             if len(out) > len(melhor):     # a tabela de contratos é a sequência mais longa
                 melhor = out
@@ -549,37 +549,42 @@ _AF_FIM = b'\xff\xff\xff\xff\x02\x00\x00\x00' * 4
 MOTIVO_AFASTADO = {1: 'lesao', 4: 'suspensao'}
 
 
-def afastados(data: bytes):
-    """Lista de afastados do clube do usuário (10 vagas de 20 B, logo antes de 4 × 'ff ff ff ff 02 00 00 00'):
-    nº | id | data em que aconteceu | competição (17 Série A, 79 Série B...) | motivo (1 lesão, 4 expulsão).
-    Conferido com Ramón Sosa (lesão em 17/01/2027) e com 4 expulsões nas súmulas de outras carreiras."""
+def _afastados_ini(data):
+    """Início da lista de afastados (10 vagas de 20 B) ou None."""
     for m in re.finditer(re.escape(_AF_VAZIA), data):
         for k in range(10):
             ini = m.start() - 20 * k
             # a lista termina exatamente onde começa a sequência ff ff ff ff 02 00 00 00 (que é longa)
             if ini < 0 or data[ini + 200:ini + 232] != _AF_FIM or data[ini + 192:ini + 200] == _AF_FIM[:8]:
                 continue
-            out = []
-            for j in range(10):
-                v = data[ini + 20 * j:ini + 20 * j + 20]
-                if v == _AF_VAZIA:
-                    continue
-                _n, pid, dt_, comp, mot = struct.unpack('<5I', v)
-                if 0 < pid < 2_000_000 and _data_cod(dt_):
-                    out.append({'id': pid, 'data': _data_cod(dt_), 'competicao': comp & 0x3FF,
-                                'motivo': MOTIVO_AFASTADO.get(mot, f'codigo {mot}')})
-            return out
-    return []
+            return ini
+    return None
+
+
+def afastados(data: bytes):
+    """Lista de afastados do clube do usuário (10 vagas de 20 B, logo antes de 4 × 'ff ff ff ff 02 00 00 00'):
+    nº | id | data em que aconteceu | competição (17 Série A, 79 Série B...) | motivo (1 lesão, 4 expulsão).
+    Conferido com Ramón Sosa (lesão em 17/01/2027) e com 4 expulsões nas súmulas de outras carreiras."""
+    ini = _afastados_ini(data)
+    out = []
+    if ini is None:
+        return out
+    for j in range(10):
+        v = data[ini + 20 * j:ini + 20 * j + 20]
+        if v == _AF_VAZIA:
+            continue
+        _n, pid, dt_, comp, mot = struct.unpack('<5I', v)
+        if 0 < pid < 2_000_000 and _data_cod(dt_):
+            out.append({'id': pid, 'data': _data_cod(dt_), 'competicao': comp & 0x3FF,
+                        'motivo': MOTIVO_AFASTADO.get(mot, f'codigo {mot}')})
+    return out
 
 
 TIPO_MENSAGEM = {0x11: 'lesao', 0x1B: 'proposta', 0x5A: 'funcao', 0x21: 'saida', 0x23: 'chegada', 0x24: 'chegada'}
 
 
-def mensagens_jogo(data: bytes):
-    """Caixa de mensagens do Master League (registros de 80 B): +0 tipo | +4 data | +0x18 clube (proposta) |
-    +0x20 ff ff ff ff | +0x24 nº | +0x28 id do jogador | +0x44 código (lesão: diagnóstico) | +0x48 data de volta
-    (lesão). Tipos conferidos com as telas do jogo: 0x11 lesão (médico), 0x1B proposta de outro clube,
-    0x5A troca de função (assistente)."""
+def _caixa_registros(data: bytes):
+    """Posições dos registros ocupados da caixa de mensagens (a sequência mais longa de registros de 80 B)."""
     melhor = []
     for c in (0, 2):
         a = np.frombuffer(data, '<u4', (len(data) - c) // 4, c)
@@ -597,8 +602,16 @@ def mensagens_jogo(data: bytes):
                 fim += 20
             if (fim - ini) // 20 > len(melhor):
                 melhor = [c + i * 4 for i in range(ini, fim, 20)]
+    return melhor
+
+
+def mensagens_jogo(data: bytes):
+    """Caixa de mensagens do Master League (registros de 80 B, 128 vagas; o jogo ocupa a próxima vaga livre, sem
+    contador): +0 tipo | +4 data | +0x18 clube (proposta) | +0x20 ff ff ff ff | +0x24 nº | +0x28 id do jogador |
+    +0x44 código (lesão: diagnóstico) | +0x48 data de volta (lesão). Tipos conferidos com as telas do jogo:
+    0x11 lesão (médico), 0x1B proposta de outro clube, 0x5A troca de função (assistente)."""
     out = []
-    for o in melhor:
+    for o in _caixa_registros(data):
         w = struct.unpack_from('<20I', data, o)
         if not w[10]:
             continue
@@ -624,6 +637,52 @@ def lesoes_jogo(data: bytes, hoje=None):
             x['dias'] = max(0, (_dt.date.fromisoformat(x['volta']) - _dt.date.fromisoformat(hoje)).days)
         out.append(x)
     return out
+
+
+def _cod_data(iso):
+    y, m, d = (int(x) for x in iso.split('-'))
+    return y | (m << 16) | (d << 24)
+
+
+def preparar_lesao(data: bytearray, pid, nreg, dia, volta, competicao=17, codigo=2):
+    """Escreve no save (em memória) uma lesão do jogo, como o PES faz: vaga na lista de afastados (motivo 1) e a
+    mensagem do médico (tipo 0x11) com a data de volta. codigo 2 = entorse de tornozelo (único conferido).
+    Devolve a lista de (posição, bytes antigos) para desfazer. Não muda o tamanho do arquivo."""
+    d = bytes(data)
+    ini = _afastados_ini(d)
+    if ini is None:
+        raise ValueError('Não achei a lista de afastados no save.')
+    vagas = [ini + 20 * j for j in range(10)]
+    ocupada = next((v for v in vagas if struct.unpack_from('<I', d, v + 4)[0] == pid), None)
+    vaga = ocupada if ocupada is not None else next((v for v in vagas if d[v:v + 20] == _AF_VAZIA), None)
+    if vaga is None:
+        raise ValueError('A lista de afastados do jogo está cheia (10 jogadores).')
+    regs = _caixa_registros(d)
+    if not regs:
+        raise ValueError('Não achei a caixa de mensagens no save.')
+    # já existe a mensagem do médico desta lesão (mesmo jogador, recebida a partir do dia): só acerta a volta
+    for o in reversed(regs):
+        tipo, dt_ = struct.unpack_from('<II', d, o)
+        if tipo == 0x11 and struct.unpack_from('<I', d, o + 0x28)[0] == pid and (_data_cod(dt_) or '') >= dia:
+            desfazer = [(vaga, d[vaga:vaga + 20]), (o + 0x48, d[o + 0x48:o + 0x4C])]
+            struct.pack_into('<5I', data, vaga, nreg, pid, _cod_data(dia), competicao, 1)
+            struct.pack_into('<I', data, o + 0x48, _cod_data(volta))
+            return desfazer
+    livre = regs[-1] + 80
+    w = struct.unpack_from('<20I', d, livre)
+    if not (w[0] == 0xFF and (w[1] & 0xFFFF) == 0xFFFF and w[8] == 0xFFFFFFFF and w[10] == 0):
+        raise ValueError('A caixa de mensagens do jogo está cheia. Leia ou apague mensagens no jogo e tente de novo.')
+    desfazer = [(vaga, d[vaga:vaga + 20]), (livre, d[livre:livre + 80])]
+    struct.pack_into('<5I', data, vaga, nreg, pid, _cod_data(dia), competicao, 1)
+    msg = bytearray(d[livre:livre + 80])            # vaga vazia da caixa como molde
+    struct.pack_into('<I', msg, 0x00, 0x11)
+    struct.pack_into('<I', msg, 0x04, _cod_data(dia))
+    struct.pack_into('<I', msg, 0x24, nreg)
+    struct.pack_into('<I', msg, 0x28, pid)
+    struct.pack_into('<I', msg, 0x44, (struct.unpack_from('<I', msg, 0x44)[0] & 0xFFFF0000) | (codigo & 0xFFFF))
+    struct.pack_into('<I', msg, 0x48, _cod_data(volta))
+    data[livre:livre + 80] = msg
+    return desfazer
 
 
 TRAVA = None          # função(caminho) -> motivo para não gravar agora, ou None (o app define)

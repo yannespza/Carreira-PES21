@@ -439,23 +439,18 @@ class Gestao:
         for k, n in self.NEGOCIOS_LIDOS.get(str(self.s.get('carreira_id')), {}).items():
             nb.setdefault(k, dict(n))
         trs = self.g.get('transferencias') or []
-        antigos = {}
-        for t in trs:
-            if t.get('fonte') is None and 'aprox' not in t:
-                antigos[t['data']] = antigos.get(t['data'], 0) + 1
         for t in trs:
             if str(t.get('nome', '')).startswith('Jogador ') and nomes.get(str(t['id'])):
                 t['nome'] = nomes[str(t['id'])]
             if t.get('fonte') == 'save':
                 continue
+            if t.get('aprox'):
+                # estimativa antiga pela variação do orçamento: a tela "Saldo da conta" do jogo mostrou que não vale
+                t['valor'], t['aprox'] = None, False
             if t.get('fonte') is None and 'aprox' not in t:
                 # anotação antiga: o valor era a variação do orçamento dividida entre todos os que entraram e
-                # saíram na mesma leitura (dava o mesmo valor para todos). Só vale como estimativa quando foi
-                # um único jogador naquele dia.
-                if t.get('valor') is not None and antigos.get(t['data']) == 1:
-                    t['valor'], t['aprox'] = abs(t['valor']), True
-                else:
-                    t['valor'], t['aprox'] = None, False
+                # saíram na mesma leitura. Não vale (a tela "Saldo da conta" do jogo confirmou): fica sem valor.
+                t['valor'], t['aprox'] = None, False
             v = self._valor_save(t['id'], t['tipo'], historico)
             if v:
                 t.update(valor=v['valor'], fonte='save', clube=v.get('de') if t['tipo'] == 'chegada' else v.get('para'))

@@ -697,3 +697,15 @@ VERSÃO 4.13.0 · lesões, suspensões e propostas lidas do jogo
 - Elenco > Transferências > Negociando: propostas de outros clubes pelos seus jogadores que chegaram nas mensagens
   do jogo nos últimos 21 dias (ex.: River Plate pelo Gustavo Gómez). A resposta continua sendo no jogo.
 - Tudo isso é só leitura do save: o app não grava nada novo.
+
+VERSÃO 4.14.0 · lesão do app aplicada no jogo (em teste) e finanças conferidas com o jogo
+- Departamento médico: cada lesão do app tem o botão "Aplicar no jogo". O app grava a lesão no save como o
+  próprio PES faz (vaga na lista de afastados + mensagem do médico com a data de volta), com cópia de segurança e
+  sem mudar o tamanho do arquivo. No jogo o jogador deve aparecer lesionado no plano de jogo com os dias certos.
+  Se o tratamento intensivo antecipar a volta, o botão "Atualizar no jogo" acerta a data.
+- Como toda gravação nova, ela só funciona no ESPAÇO DE TESTE (aba Sistema) até você conferir no PES e apertar
+  "Funcionou no jogo" (aparece no próprio Departamento médico).
+- Finanças: a linha "Taxa de transferência" agora mostra a soma dos negócios da temporada lida do save, igual à
+  tela "Saldo da conta" do jogo (−R$ 125.474.000 em 24/01/2027). A bilheteria passou a aparecer como calculada
+  pelo jogo (o save não guarda o total que o jogo mostra).
+- Transferências: a estimativa antiga do Barboza (~€ 2,8 mi) saiu; a tela do jogo mostrou que ela não valia.
