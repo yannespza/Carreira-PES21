@@ -48,6 +48,7 @@ Nenhum deles grava no save (troca de clube, renovação e empréstimo esperam o 
   Use `savedata.energia(data, pids)`; para gravar, use `Career.definir_energia` (por padrão só sobe). ATENÇÃO (teste de 14/11): o jogo RECALCULA esse valor ao carregar (minutos do último jogo + dias de descanso) e ignora o que for gravado; por isso `medico.GRAVAR_ENERGIA = False`. A estimativa fica em `App.energia_pct`.
 - Contratos: registros de 48 bytes (nº, id, salário €100, rescisão €100, fim do contrato AAAA-MM-DD). Use `contratos_clube` (acha a tabela pela sequência mais longa, não depende da ordem do elenco; devolve também `fim`).
 - Negócios do clube (4.12.0): `savedata.negociacoes(data, time)` — registros de 60 B com etapa (2 negociando, 4 acertado esperando a janela, 5 concluído), clubes de origem/destino, valor e data da mudança. O jogo desconta o dinheiro quando o negócio fecha e APAGA o registro depois da janela: o app guarda em `state['gestao']['negocios']` (`Gestao.negocios_lidos`). `savedata.historico_transferencias(data)`: histórico geral (36 B, ~100 mais recentes, todos os clubes). Clube no save = `(id << 14) | código` (máscara 0x3FFFFFFF); data = ano u16, mês u8, dia u8.
+- Detalhes dos negócios e contratos: doc do projeto `claude/transferencias-no-save.md`.
 - NUNCA estime valor de transferência pela variação do orçamento (o dinheiro sai no dia do acerto, não na chegada).
 - Formação ativa: lista −0x1E0.
 - Partidas: registros 0x254 (`sumulas`).
