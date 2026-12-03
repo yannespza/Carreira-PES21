@@ -857,6 +857,7 @@ nav#nav a.on:before{background:var(--lime) !important;box-shadow:0 0 10px var(--
     <div class="crumb">Início / <b>Finanças</b></div>
     <div class="cards" id="finCards" style="margin-bottom:18px"></div>
     <div class="box" id="finGraf" style="margin-bottom:20px"></div>
+    <div class="box" id="finPat" style="margin-bottom:20px"></div>
     <div class="box" id="finReal" style="margin-bottom:20px"></div>
     <div class="box" style="margin-bottom:20px"><h3>Diretor de futebol <small>peça verba ou remanejamento entre transferências e salários</small></h3><div id="finDist"></div></div>
     <div class="grid2">
@@ -1541,7 +1542,7 @@ function rSala(){
     ${c.perguntas.map((q,qi)=>`<div class="perg">${q.reporter_nome?(()=>{const j=(S.jornalistas||[]).find(x=>x.id==q.reporter)||{cor:'#555',nome:q.reporter_nome};return `<div class="rep">${jnAv(j)}<b>${esc(q.reporter_nome)}</b><small>${esc(q.reporter_veiculo||'')}</small></div>`})():''}<p>${q.intro?esc(q.intro)+' ':''}${esc(q.texto)}</p>${q.respostas.map((r,ri)=>`<button class="${q.escolha===ri?'esc':''}" ${q.escolha!==null||!aberta?'disabled':''} onclick="responderCol('${c.id}',${qi},${ri})">${esc(r)}</button>`).join('')}${q.escolha===-1&&q.livre?`<button class="esc" disabled>“${esc(q.livre)}”</button>`:''}${q.reacao?(()=>{const j=(S.jornalistas||[]).find(x=>x.id==q.reporter)||{cor:'#555',nome:q.reporter_nome||'?'};return `<div class="reac ${q.reacao.bom?'ok':'off'}">${jnAv(j)}<span><b>${esc(j.nome)}:</b> “${esc(q.reacao.texto)}”</span></div>`})():''}</div>`).join('')}
     ${aberta?'<p style="color:#8a93a3;font-size:12px">As respostas mexem com a torcida, a diretoria, o vestiário e a sua relação com a imprensa.</p>':''}</div></div></div>`+rFotosTec()}
 async function responderCol(id,q,a){const j=await api('/api/coletiva/responder',{id,pergunta:q,resposta:a});TOM=j.tom;await load();setTimeout(()=>TOM=null,8000)}
-const NCAT={goleada:'jogo',vitoria:'jogo',empate:'jogo',derrota:'jogo',vexame:'jogo',seq_vitorias:'jogo',seq_derrotas:'jogo',invicto:'jogo',
+const NCAT={mundo_transf:'transf',vitrine:'transf',goleada:'jogo',vitoria:'jogo',empate:'jogo',derrota:'jogo',vexame:'jogo',seq_vitorias:'jogo',seq_derrotas:'jogo',invicto:'jogo',
  lider:'tabela',lider_segue:'tabela',g4:'tabela',z4:'tabela',sobe:'tabela',cai:'tabela',outro_lider:'tabela',
  contrato:'mercado',contrato_grande:'mercado',campanha:'diretoria',rescisao:'mercado',rumor_patro:'mercado',
  lesao:'elenco',retorno:'elenco',evento:'elenco',vazamento:'bastidores',jog_elogio:'elenco',jog_critica:'elenco',
@@ -1663,7 +1664,16 @@ function rFinReal(){const R=S.clube_real,el=$('finReal');if(!el)return;if(!R){el
    <div class="card"><b>${bi(R.vendas_atletas_2025_mi)}</b><span>vendas de jogadores em 2025</span></div>
    <div class="card"><b>${R.indice_poder??'—'}</b><span>índice de poder financeiro (0–100) · ${esc(R.faixa||'')}</span></div></div>
    <p style="font-size:12px;color:var(--mut)">O índice decide quanto cada clube pode gastar nas janelas e o peso das propostas no mercado do app. O orçamento do PES (transferências e salários) é separado e é o que aparece no topo.</p>`}
-function rFin(){const d=S.dinheiro||{};rDist();rFinReal();rFinGraf();const at=S.contratos.filter(c=>c.status=='ativo'||c.status=='assinado');
+function rFinPat(){const el=$('finPat');if(!el)return;const P=((S.mundo_vivo||{}).patrimonio);if(!P){el.style.display='none';return}el.style.display='';
+  const pct=P.folha_pct,cor=pct==null?'var(--mut)':pct>100?'var(--red)':pct>90?'var(--gold)':'var(--green)';
+  el.innerHTML=`<h3>Patrimônio e folha <small>${P.do_jogo?`valor de mercado do jogo em ${P.do_jogo} de ${P.jogadores} jogadores; o resto é estimativa`:'estimativa pelo nível e pela fase (abra o PES para os valores do jogo)'}</small></h3>
+   <div class="cards"><div class="card"><b>${eurM(P.patrimonio)}</b><span>valor do elenco</span></div>
+   <div class="card"><b style="color:${cor}">${eurM(P.folha)}</b><span>folha por temporada${pct!=null?` · ${pct}% do teto`:''}</span></div>
+   <div class="card"><b>${eurM(P.teto)}</b><span>teto salarial da diretoria</span></div></div>
+   ${pct!=null&&pct>100?'<p style="color:var(--red);font-size:13px">A folha passou do teto: o diretor não fecha contratação nova até alguém sair.</p>':''}
+   <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;font-size:13px;margin-top:8px"><div><b>Mais valiosos</b>${P.mais_valiosos.map(x=>`<div>${esc(x.nome)} · ${eurM(x.valor)}${x.do_jogo?'':' <small style="color:var(--mut)">(est.)</small>'}</div>`).join('')}</div>
+   <div><b>Maiores salários</b>${P.maiores_salarios.filter(x=>x.salario).map(x=>`<div>${esc(x.nome)} · ${eurM(x.salario)}/ano</div>`).join('')||'<div style="color:var(--mut)">abra o PES para ler os salários</div>'}</div></div>`}
+function rFin(){const d=S.dinheiro||{};rDist();rFinReal();rFinPat();rFinGraf();const at=S.contratos.filter(c=>c.status=='ativo'||c.status=='assinado');
   const tot=at.reduce((s,c)=>s+c.valor,0);
   const rec=S.contratos.flatMap(c=>c.pagamentos.filter(p=>p.status=='creditado'||p.status=='confirmado').map(p=>p.valor)).reduce((a,b)=>a+b,0);
   const mul=(S.multas||[]).filter(m=>m.status=='aplicada').reduce((a,m)=>a+m.valor,0);
@@ -1896,6 +1906,11 @@ function rMercado(){const box=$('mercBox');if(!box)return;const M=S.mercado;
    ${lista('SAÍDAS',M.saidas||[],p=>`<div class="ev"><div class="ic">🔴</div><div><div><b>${esc(p.jogador.nome)}</b> → ${esc(p.comprador)} · ${eurM(p.valor)}</div><small>${st[p.status]||p.status} · aprovada em ${ddmm(p.respondida)}</small></div></div>`)}
    ${lista('ENCERRADAS',[...(M.encerradas||[]),...(M.propostas_passadas||[])],x=>x.comprador?`<div class="ev"><div class="ic">✖️</div><div><b>Proposta do ${esc(x.comprador)} por ${esc(x.jogador.nome)}</b><small>${x.status=='recusada'?'recusada pelo técnico':esc(x.motivo||x.status)}</small></div></div>`:`<div class="ev"><div class="ic">✖️</div><div><div><b>${esc(x.jogador.nome)}</b> · ${esc(x.jogador.clube||'')}</div><small>${esc(x.motivo||st[x.status])}</small></div></div>`)}
   </div>`;
+  {const V=S.mundo_vivo||{};const CV=V.contratos_vencendo||[],F=V.feed||[];
+   if(CV.length)h+=`<div class="box" style="margin-top:14px"><h3>⏳ Contratos terminando <small>ficam livres até ${dt((CV[0]||{}).fim&&CV.reduce((a,c)=>c.fim>a?c.fim:a,''))} · lido do jogo aberto</small></h3>
+     <p style="font-size:12px;color:var(--mut);margin-top:0">Jogador com contrato no fim sai mais barato: o clube prefere vender a perder de graça.</p>
+     ${CV.slice(0,12).map(c=>`<div class="mk-c"><div class="cg">${c.cgj||'—'}<small>CGJ</small></div><div><b>${esc(c.nome)}</b> <span class="pill">${esc(c.pos||'')}</span><div class="meta">${esc(c.clube||'')} · ${c.idade||'?'} anos · contrato até ${dt(c.fim)}${c.custo?` · sai por uns ${eurM(c.custo)}`:''}${c.salario?` · ganha ${eurM(c.salario)}/ano`:''}</div></div><button class="lime" onclick="mkIndicar(${c.id},'${esc(c.nome).replace(/'/g,'')}')">Indicar ao diretor</button></div>`).join('')}</div>`;
+   if(F.length)h+=`<div class="box" style="margin-top:14px"><h3>🔁 Mercado do mundo <small>${V.tem_jogo?'ao vivo pelo jogo aberto e':'pelo'} histórico do save</small></h3>${F.slice(0,15).map(t=>`<div class="ev"><div class="ic">🔁</div><div><b>${esc(t.nome)}</b>${t.cgj?` <span class="pill">${t.cgj}</span>`:''} · ${esc(t.de)} → ${esc(t.para)}${t.valor?' · '+eurM(t.valor):''}<small>${dt(t.data)}${t.fonte=='jogo'?' · visto no jogo aberto':''}</small></div></div>`).join('')}</div>`;}
   box.innerHTML=h}
 
 const nx=v=>v==null?'—':(typeof v=='number'?v.toFixed(1):String(v)).replace('.',',');
@@ -1916,6 +1931,12 @@ function rComissao(){const box=$('comBox');if(!box)return;const C=S.comissao;
     ${A.suspensos.length?`<p style="font-size:13px;margin:4px 0">🟥 Suspensos (vermelho no último jogo): ${A.suspensos.map(esc).join(', ')}</p>`:''}
     ${A.pendurados.length?`<p style="font-size:13px;margin:4px 0">🟨 Pendurados: ${A.pendurados.map(esc).join(', ')}</p>`:''}
     ${A.dicas.length?`<p style="font-size:13px;margin:8px 0 0"><b>Leitura do auxiliar:</b> ${A.dicas.map(esc).join('; ')}.</p>`:''}`}
+  {const D=(S.mundo_vivo||{}).desfalques;if(P&&D&&(D.lesionados.length||D.em_baixa.length||D.cansados.length||D.em_alta.length)){
+    h+=`<h4 class="mk-pos" style="margin-top:14px">COMO ELES ESTÃO AGORA <small style="font-weight:400">(lido do jogo aberto)</small></h4>
+    ${D.lesionados.length?`<p style="font-size:13px;margin:4px 0">🩺 Lesionados: ${D.lesionados.map(x=>`${esc(x.nome)} (${x.dias} dias)`).join(' · ')}</p>`:''}
+    ${D.em_baixa.length?`<p style="font-size:13px;margin:4px 0">📉 Em baixa: ${D.em_baixa.map(x=>esc(x.nome)).join(' · ')}</p>`:''}
+    ${D.em_alta.length?`<p style="font-size:13px;margin:4px 0">🔥 Voando: ${D.em_alta.map(x=>esc(x.nome)).join(' · ')}</p>`:''}
+    ${D.cansados.length?`<p style="font-size:13px;margin:4px 0">🥵 Cansados: ${D.cansados.map(x=>`${esc(x.nome)} (${x.energia}%)`).join(' · ')}</p>`:''}`}}
   if(P){const pr=C.prelecao;h+=`<h4 class="mk-pos" style="margin-top:18px">PRELEÇÃO PARA ESSE JOGO</h4><div class="tom">${Object.entries(C.tons).map(([k,v])=>`<button class="${pr&&pr.tom==k?'lime on':'ghost'}" onclick="postar('/api/comissao/prelecao',{tom:'${k}'},'Preleção definida.')">${esc(v)}</button>`).join('')}</div>
     <p style="font-size:12px;color:var(--mut)">Depois do jogo o auxiliar avalia se o tom funcionou. Mexe na moral e no clima do grupo.</p>`}
   h+=`</div>`;

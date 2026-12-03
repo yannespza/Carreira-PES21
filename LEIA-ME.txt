@@ -953,3 +953,17 @@ VERSÃO 4.24.0 · data do jogo ao vivo (teste)
 - Se você recarregar a carreira sem ter salvo, o app não volta o calendário nem perde nada.
 - Para testar: feche e abra o PES (módulo novo), entre na carreira, avance alguns dias SEM salvar e veja a data do app.
   Em Sistema aparece "Data lida do jogo".
+
+VERSÃO 4.25.0 · o mundo da carreira pela tabela do jogo
+- Mercado do mundo: transferências entre outros clubes viram notícia (categoria Mercado da bola) e aparecem em
+  Elenco > Mercado. Pelo save vêm com o valor; com o PES aberto aparecem assim que o jogador muda de clube. Só entra o
+  que interessa: jogador bom, negócio grande ou clubes do seu país.
+- Vitrine: quando um clube coloca alguém à venda no jogo, sai a notícia; se for um jogador que o auxiliar observava,
+  ele te avisa por mensagem (sai mais barato).
+- Dossiê do adversário com o jogo aberto: lesionados, em baixa, voando e cansados do próximo adversário, na Comissão e
+  no painel pré-jogo dentro do PES.
+- Contratos terminando: em Mercado, quem fica livre nos próximos meses e cabe no bolso, com botão para indicar ao
+  diretor. Contrato acabando deixa o jogador bem mais barato.
+- Finanças: patrimônio do elenco (valor de mercado do jogo quando o PES está aberto) e folha salarial contra o teto da
+  diretoria, com os mais valiosos e os maiores salários.
+- A tabela de todos os jogadores agora é relida a cada 5 minutos com o PES aberto.

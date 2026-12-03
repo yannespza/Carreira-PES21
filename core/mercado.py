@@ -244,7 +244,7 @@ def local_do_time(mapa, tid):
     return reg, NOME_PAIS.get(pais, pais or 'Outros'), liga
 
 
-def contexto(pool, meu_tid, elenco, orcamento, folha_livre=None, mapa=None):
+def contexto(pool, meu_tid, elenco, orcamento, folha_livre=None, mapa=None, hoje=None):
     """Tudo o que o auxiliar e o diretor precisam para julgar se um negócio é possível."""
     por_clube = {}
     for j in pool:
@@ -255,7 +255,7 @@ def contexto(pool, meu_tid, elenco, orcamento, folha_livre=None, mapa=None):
     meu_forca = sum(meus[:15]) / max(1, min(15, len(meus))) if meus else 70
     return {'meu_tid': meu_tid, 'forca': forca, 'meu_forca': meu_forca, 'meu_top': meus[2] if len(meus) > 2 else 80,
             'orc': orcamento if orcamento is not None else 10 ** 12, 'folha_livre': folha_livre, 'mapa': mapa or {},
-            'por_clube': por_clube}
+            'por_clube': por_clube, 'hoje': hoje}
 
 
 def indice_clube(tid, ctx):
@@ -284,6 +284,17 @@ def custo_estimado(j, ctx):
     pedida = 1.0 + indice_clube(j['time_id'], ctx) / 160
     if j.get('na_lista'):
         pedida = 0.9                     # o clube colocou à venda no jogo: aceita menos
+    fim = j.get('contrato_ate')
+    hoje_ = (ctx or {}).get('hoje')
+    if fim and hoje_:
+        try:
+            meses = (dt.date.fromisoformat(fim) - hoje_).days / 30.4
+        except ValueError:
+            meses = 99
+        if 0 <= meses <= 6:
+            pedida *= 0.45               # contrato acabando: o clube prefere vender barato a perder de graça
+        elif meses <= 12:
+            pedida *= 0.75
     sal = max(valor * 0.13, 80_000)
     if j.get('salario_jogo'):
         sal = max(sal * 0.5, j['salario_jogo'] * 1.15)   # para mudar, quer ganhar um pouco mais do que ganha

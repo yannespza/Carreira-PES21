@@ -10,6 +10,7 @@ from core import marketing, ingame, cena, imprensa, tecnico, estudio, savedata, 
 from core import rivais, vestiario, estrutura, diretoria, retro, tecnico_carreira, ranking, medico, aovivo, sumulas
 from core import assessor, dirigentes, diretor, presidente, escalacao, posicao, copia_remota, mercado
 from core import jogovivo, imprensa_jogadores
+from core import mundo_vivo
 from core import comissao, gestao_elenco, clube_eventos, premios, matchday, cidades, tribunal, dossie, fadiga, forca, bilheteria, museu, olheiros, financas_clubes, conselho
 from core.logos import LogoBank
 
@@ -602,6 +603,17 @@ class App:
                          ('Pendurados: ' + ', '.join(a['pendurados']) if a.get('pendurados') else ''))
             for d in (a.get('dicas') or [])[:2]:
                 L.append('Comissão: ' + d)
+            try:
+                T = getattr(self, 'todos_jogo', None)
+                df = mundo_vivo.desfalques(T, a.get('adv'), self._info_jogadores()) if T else None
+                if df and df['lesionados']:
+                    L.append('Lesionados deles: ' + ', '.join(f"{x['nome']} ({x['dias']}d)" for x in df['lesionados'][:4]))
+                if df and df['em_baixa']:
+                    L.append('Em baixa: ' + ', '.join(x['nome'] for x in df['em_baixa'][:4]))
+                if df and df['cansados']:
+                    L.append('Cansados: ' + ', '.join(f"{x['nome']} ({x['energia']}%)" for x in df['cansados'][:4]))
+            except Exception:
+                pass
         elif prox:
             L.append('PRÓXIMO JOGO: ' + str(prox.get('data', '')))
         try:
@@ -1425,6 +1437,11 @@ class App:
                 for n_ in self.negocios_save:
                     n_['nome'] = (nj.get(n_['id']) or {}).get('nome') or f"Jogador {n_['id']}"
                 g.negocios_lidos(self.negocios_save, hist, st.get('data'))
+                try:
+                    mundo_vivo.transferencias_save(st, hist, self._info_jogadores(), self._nome_clube, self._mv_ctx(),
+                                                   st.get('data'))
+                except Exception:
+                    log(traceback.format_exc())
             except Exception:
                 hist = None
                 log(traceback.format_exc())
@@ -2068,6 +2085,42 @@ class App:
                               trocas=[(d_antes[o:o + 0x40], d[o:o + 0x40])])    # cópia do save (só a escalação:
         # um trecho com formação + escalação juntas viraria, ele mesmo, um "plano" falso na memória do Lua)
 
+    # ----- 4.25: o mundo pela tabela de todos os jogadores -----
+    def _info_jogadores(self):
+        pool = self.pool_mercado() or []
+        if getattr(self, '_info_src', None) is not pool:
+            self._info, self._info_src = {j['id']: j for j in pool}, pool
+        return self._info.get
+
+    def _mv_ctx(self):
+        pais = lambda t: mercado.local_do_time(self.mapa, t)[1] if t is not None else None
+        return {'meu_tid': self.tid(), 'meu_pais': pais(self.tid()), 'pais_de': pais}
+
+    def _nome_clube(self, t):
+        if t is None:
+            return 'sem clube'
+        return (self.names or {}).get(t) or (getattr(self, 'nomes_clubes_save', None) or {}).get(t) or f'Time {t}'
+
+    def mundo_vivo_processar(self, antes=None):
+        """Depois de cada leitura da tabela do jogo: transferências do mundo e vitrine."""
+        st, T = self.state, getattr(self, 'todos_jogo', None)
+        if not st or not T or not st.get('data'):
+            return
+        info, ctx, hoje = self._info_jogadores(), self._mv_ctx(), st['data']
+        feitos = []
+        if antes:
+            feitos += mundo_vivo.transferencias_vivo(st, {k: v.get('time_id') for k, v in antes.items()},
+                                                     {k: v.get('time_id') for k, v in T.items()}, info, self._nome_clube, ctx, hoje)
+        obs = [o['id'] for o in (st.get('mercado') or {}).get('observados') or []]
+        vit = mundo_vivo.vitrine(st, T, info, self._nome_clube, ctx, hoje, obs)
+        for v in vit:
+            if v['observado']:
+                self._msg_app('Auxiliar técnico', f"{v['nome']} está à venda",
+                              f"Professor, o {v['clube']} colocou o {v['nome']} na lista de negociáveis. É um dos que eu "
+                              f"observava: agora sai mais barato. Se quiser, indique ao diretor na aba Mercado.")
+        if feitos or vit:
+            log('mundo ao vivo:', len(feitos), 'transferências,', len(vit), 'na vitrine')
+
     def todos_jogo_atualizar(self, e, pasta):
         """4.21: tabela de TODOS os jogadores do Master League lida da memória (valor de mercado, clube atual,
         contrato, salário, lesão e listas). Pede uma leitura por save novo (ou a cada 15 min) e recarrega o arquivo."""
@@ -2075,7 +2128,7 @@ class App:
             return
         car = self.career
         chave = (car.path, car.mtime) if car else None
-        if getattr(self, '_todos_pedido', None) != chave or time.time() - getattr(self, '_todos_t', 0) > 900:
+        if getattr(self, '_todos_pedido', None) != chave or time.time() - getattr(self, '_todos_t', 0) > 300:
             self._todos_pedido, self._todos_t = chave, time.time()
             jogovivo.pedir_todos(pasta)
         try:
@@ -2087,11 +2140,16 @@ class App:
         T = jogovivo.ler_todos(pasta)
         if T and T['jogadores']:
             self._todos_mt = mt
+            antes_t = getattr(self, 'todos_jogo', None)
             self.todos_jogo = T['jogadores']
             self._pool_chave = None              # o mercado refaz a lista com os números do jogo
             if self.state is not None:
                 self.state['todos_jogo_lido'] = time.strftime('%d/%m %H:%M')
             log('todos os jogadores lidos do jogo aberto:', len(T['jogadores']))
+            try:
+                self.mundo_vivo_processar(antes_t)
+            except Exception:
+                log(traceback.format_exc())
 
     def vivo_leitura(self):
         """4.19: com o PES aberto, o módulo acha o Master League sozinho (pelo orçamento do save, sem o menu de
@@ -2587,7 +2645,8 @@ class App:
             orc = max(0, orc - mercado._comprometido(mercado._m(self.state)))
         teto, folha = din.get('teto_salario'), din.get('salario_anual')
         livre = (teto - folha) if (teto and folha is not None) else None
-        return mercado.contexto(pool, self.tid(), self.elenco or [], orc, livre, self.mapa)
+        hoje = sim.s2d(self.state['data']) if self.state and self.state.get('data') else None
+        return mercado.contexto(pool, self.tid(), self.elenco or [], orc, livre, self.mapa, hoje)
 
     def mercado_processar(self, car):
         try:
@@ -2703,7 +2762,44 @@ class App:
         except Exception:
             log(traceback.format_exc())
         out['premios'] = getattr(self, 'premios', None)
+        try:
+            out['mundo_vivo'] = self.mundo_vivo_view(st, hoje)
+        except Exception:
+            log(traceback.format_exc())
         return out
+
+    def mundo_vivo_view(self, st, hoje):
+        T = getattr(self, 'todos_jogo', None)
+        chave = (id(T), st.get('data'), getattr(self, '_pool_chave', None), id(self.elenco))
+        if getattr(self, '_mvv_chave', None) == chave:
+            return self._mvv
+        info = self._info_jogadores()
+        v = mundo_vivo.view(st)
+        a = getattr(self, 'analise_adv', None) or {}
+        prox = (st.get('proximos') or [None])[0]
+        adv = a.get('adv') if a else (prox['v'] if prox and prox['m'] == self.tid() else prox['m'] if prox else None)
+        v['tem_jogo'] = bool(T)
+        v['lido_em'] = st.get('todos_jogo_lido')
+        if T:
+            v['desfalques'] = mundo_vivo.desfalques(T, adv, info)
+            v['adv_nome'] = self._nome_clube(adv) if adv is not None else None
+            if hoje:
+                cv = mundo_vivo.contratos_vencendo(T, info, hoje, self.tid(), mundo_vivo.fim_da_temporada(hoje), n=80)
+                ctx = self.mercado_ctx()
+                ok = []
+                for c in cv:
+                    j = info(c['id'])
+                    if not j or not mercado.viabilidade(j, ctx)[0]:
+                        continue                     # fora do alcance do clube: nem aparece
+                    c['clube'] = c.get('clube') or self._nome_clube(c['time_id'])
+                    c['custo'] = mercado.custo_estimado(j, ctx)[0]
+                    ok.append(c)
+                v['contratos_vencendo'] = ok[:15]
+        din = (self.career.money() if self.career else {}) or {}
+        v['patrimonio'] = mundo_vivo.patrimonio_folha(self.elenco or [], T, lambda j: mercado.valor_momento(info(j['id']) or j)[0],
+                                                      din.get('teto_salario'), din.get('salario_anual'))
+        self._mvv_chave, self._mvv = chave, v
+        return v
 
     def mercado_view(self):
         st = self.state
