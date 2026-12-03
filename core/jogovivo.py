@@ -19,11 +19,11 @@ TAM_COPIA = 0x16ECC10           # do início do bloco até o fim do orçamento d
 LUA = r'''-- AppCarreiraJogo.lua (App de Carreira PES 21): pesquisa do Master League na memória do jogo aberto
 -- Desvio igual ao do Master League Budget Manager (JamesHoward333): guarda o início do bloco do Master League
 -- quando o jogo lê o orçamento (menu de Negociações). Só copia a memória quando o app pede.
-local m = { version = "0.1" }
+local m = { version = "0.2" }
 local HOOK = "\x8B\x87\xF4\xCB\x6E\x01\x89\x45\xC4\x48\x8D\x55\xC4\x48\x8D\x4D\xD0"
 local TAM = %d
 local hook_addr, cave, data_addr = nil, nil, nil
-local PASTA, quadro, situacao = nil, 0, "iniciando"
+local PASTA, quadro, situacao, ultimo = nil, 0, "iniciando", nil
 
 local function base()
     if not data_addr then return nil end
@@ -39,8 +39,9 @@ local function escrever(nome, txt)
     if f then f:write(txt); f:close() end
 end
 
-local function copiar(b)
-    local f = io.open(PASTA .. "ml_memoria.tmp", "wb")
+local function copiar(b, pedido)
+    -- o Lua do jogo não tem os.remove/os.rename: grava direto e marca o pedido atendido no .txt
+    local f = io.open(PASTA .. "ml_memoria.bin", "wb")
     if not f then situacao = "não consegui criar o arquivo da cópia"; return end
     local ofs, passo = 0, 0x100000
     while ofs < TAM do
@@ -50,11 +51,9 @@ local function copiar(b)
         ofs = ofs + n
     end
     f:close()
-    os.remove(PASTA .. "ml_memoria.bin")
-    os.rename(PASTA .. "ml_memoria.tmp", PASTA .. "ml_memoria.bin")
-    escrever("ml_memoria.txt", string.format("versao=%%s\nbase=%%s\ntam=%%d\nhora=%%s\n", m.version, memory.hex(b), TAM,
-        os.date("%%Y-%%m-%%d %%H:%%M:%%S")))
-    situacao = "cópia feita " .. os.date("%%H:%%M:%%S")
+    escrever("ml_memoria.txt", string.format("versao=%%s\nbase=%%s\ntam=%%d\nhora_unix=%%s\natendido=%%s\n", m.version,
+        memory.hex(b), TAM, tostring(os.time and os.time() or 0), pedido))
+    situacao = "cópia feita (pedido " .. pedido .. ")"
     log("AppCarreiraJogo: memória do Master League copiada (" .. memory.hex(b) .. ")")
 end
 
@@ -63,7 +62,9 @@ function m.display_frame(ctx)
     if quadro %% 120 ~= 0 then return end
     local p = io.open(PASTA .. "pedido_memoria.txt", "r")
     if not p then return end
+    local pedido = p:read("*l")
     p:close()
+    if not pedido or pedido == "" or pedido == ultimo then return end
     local b = base()
     if not b then
         if situacao ~= "esperando" then
@@ -72,8 +73,8 @@ function m.display_frame(ctx)
         end
         return
     end
-    os.remove(PASTA .. "pedido_memoria.txt")
-    copiar(b)
+    ultimo = pedido
+    copiar(b, pedido)
 end
 
 function m.overlay_on(ctx)
@@ -121,14 +122,19 @@ def instalar(pasta_jogo, backup_dir, log=print):
 
 
 def pedir_copia(pasta_jogo):
+    import time
     p = pasta(pasta_jogo)
     os.makedirs(p, exist_ok=True)
-    open(os.path.join(p, 'pedido_memoria.txt'), 'w').write('copiar\n')
+    open(os.path.join(p, 'pedido_memoria.txt'), 'w').write(f'{int(time.time())}\n')
 
 
 def situacao(pasta_jogo):
     p = pasta(pasta_jogo)
-    out = {'pedido': os.path.exists(os.path.join(p, 'pedido_memoria.txt'))}
+    out = {}
+    try:
+        out['pedido_id'] = open(os.path.join(p, 'pedido_memoria.txt')).read().strip()
+    except OSError:
+        pass
     try:
         for ln in open(os.path.join(p, 'ml_memoria.txt'), encoding='utf-8', errors='replace'):
             if '=' in ln:
@@ -136,8 +142,11 @@ def situacao(pasta_jogo):
                 out[k] = v
     except OSError:
         pass
+    out['pedido'] = bool(out.get('pedido_id')) and out.get('pedido_id') != out.get('atendido')
     b = os.path.join(p, 'ml_memoria.bin')
     if os.path.exists(b):
+        import time
+        out['hora'] = time.strftime('%d/%m %H:%M:%S', time.localtime(os.path.getmtime(b)))
         out['arquivo'] = b
         out['tamanho'] = os.path.getsize(b)
     return out

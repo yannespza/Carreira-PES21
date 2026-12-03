@@ -785,3 +785,7 @@ VERSÃO 4.16.1 · nome certo da lesão no jogo
 - Nova lesão grave no app: ruptura do tendão de Aquiles (rara).
 - Quadro "Fora no jogo" mostra o diagnóstico que o jogo usa.
 - As 16 mensagens de teste do Bruno Bertinato ficam só na caixa do espaço de teste (ele não fica lesionado).
+
+VERSÃO 4.16.2 · cópia da memória corrigida
+- O módulo AppCarreiraJogo.lua achou o Master League na memória, mas travava na hora de copiar (o Lua do jogo não
+  tem o comando de apagar arquivo). Corrigido. Feche e abra o PES de novo para carregar o módulo novo.
