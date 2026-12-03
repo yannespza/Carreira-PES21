@@ -714,6 +714,32 @@ nav#nav a.on:before{background:var(--lime) !important;box-shadow:0 0 10px var(--
   .kv{grid-template-columns:1fr !important}
   .tl{overflow-x:auto;flex-wrap:nowrap;max-width:100vw}
   html,body{overflow-x:hidden}
+  /* 4.31: tudo cabe na largura do celular, sem arrastar para o lado */
+  section,.box,.pj{min-width:0 !important;max-width:100% !important}
+  .cards{display:flex !important;flex-wrap:wrap !important}
+  .cards .card{flex:1 1 calc(50% - 10px) !important;min-width:calc(50% - 10px) !important;max-width:100%}
+  .card b{font-size:20px !important}
+  .pj .pjv{zoom:.72}.pj .pjt b{letter-spacing:0 !important}
+  .box{padding:14px !important}
+  .box *,.pj *{max-width:100%}
+  section b,section small,section h3,section h4,section p,section span,section a,section div{overflow-wrap:break-word}
+  .crumb b{font-size:30px !important}
+  .box h3{font-size:14px;flex-wrap:wrap;gap:4px}
+  .box h3 small{display:block;width:100%;text-align:left !important;margin:4px 0 0 !important}
+  table{display:block;overflow-x:auto;font-size:12px;max-width:100%}
+  td,th{padding:4px 6px !important}
+  button,.btnup{white-space:normal;max-width:100%}
+  .fx,.acts,.cartas,.tom,.mk-chips,.nchips,.planos{flex-wrap:wrap !important}
+  .acts{width:100%}
+  [style*="grid-template-columns"]{grid-template-columns:minmax(0,1fr) !important}
+  .kanban,.ngrid,.kv,.cartas,.tecgrid,.inbox{grid-template-columns:minmax(0,1fr) !important}
+  .pjv{flex-wrap:wrap;justify-content:center}.pjt{min-width:0;flex:1 1 40%}.pjm i{font-size:40px}
+  .mk-c{flex-wrap:wrap}.mk-c .acts,.mk-c>button{width:100%}
+  svg,img,canvas{max-width:100%;height:auto}
+  input,select,textarea{max-width:100%;min-width:0 !important}
+  .ev{flex-wrap:wrap}
+  header .right{flex-wrap:wrap;gap:6px}
+  .hero{grid-template-columns:minmax(0,1fr) !important}
 }
 </style>
 </head>
@@ -1013,6 +1039,7 @@ function go(t){tab=t;document.querySelectorAll('#nav a').forEach(a=>a.classList.
 // ---------- aba Sistema: segurança das gravações, espaço de teste, cópias, Sider
 let SIS=null,SISt=0;
 let CEL=null;
+const APK_URL='https://github.com/yannespza/Carreira-PES21/releases/download/android/CarreiraPES21.apk';
 async function celular(ativo,novo){if(!confirm(ativo?'Ligar o acesso pelo celular? O app reinicia. Na primeira vez o Windows pode perguntar se o Python pode usar a rede: marque "Redes privadas" e permita.':novo?'Gerar um link novo? O link antigo para de funcionar.':'Desligar o acesso pelo celular? O app reinicia.'))return;
   try{await api('/api/celular',{ativo,novo_codigo:!!novo});toast('Reiniciando o app…');setTimeout(()=>location.reload(),5000)}catch(x){}}
 function celBox(){const C=CEL;if(!C)return '';let qr='';
@@ -1022,10 +1049,12 @@ function celBox(){const C=CEL;if(!C)return '';let qr='';
      <div><p style="margin:0 0 6px">Aponte a câmera do celular para o código (o celular precisa estar no mesmo Wi-Fi do PC).</p><code style="font-size:12px;word-break:break-all">${esc(C.url)}</code>
      <div style="margin-top:10px;display:flex;gap:8px"><button class="ghost" onclick="celular(true,1)">Gerar link novo</button><button class="ghost" onclick="celular(false)">Desligar</button></div></div></div>
      <h4 style="margin:14px 0 6px">Instalar como app no celular</h4>
-     <p style="font-size:13px;margin:0 0 4px"><b>Android (Chrome):</b> abra o link, toque nos três pontinhos ⋮ e em <b>"Instalar app"</b> ou <b>"Adicionar à tela inicial"</b>.</p>
+     <div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-bottom:8px"><div style="background:#fff;padding:5px;border-radius:8px;line-height:0">${(()=>{try{const q=qrcode(0,'M');q.addData(APK_URL);q.make();return q.createSvgTag({cellSize:3,margin:2})}catch(e){return ''}})()}</div>
+      <p style="font-size:13px;margin:0;flex:1;min-width:220px"><b>Android (recomendado):</b> aponte a câmera para este código para baixar o app <b>CarreiraPES21.apk</b> e instale (o celular pede para permitir instalar de "fontes desconhecidas"; permita para o Chrome ou o gerenciador de arquivos). Na primeira vez que abrir, aponte a câmera para o código maior acima e escolha abrir com "Carreira PES 21" (ou cole o link). <a href="${APK_URL}" target="_blank" style="color:var(--lime)">baixar</a></p></div>
+     <p style="font-size:13px;margin:0 0 4px"><b>Android pelo Chrome:</b> três pontinhos ⋮ > <b>"Adicionar à tela inicial"</b> (abre com a barra do navegador).</p>
      <p style="font-size:13px;margin:0 0 4px"><b>iPhone (Safari):</b> abra o link, toque em Compartilhar e em <b>"Adicionar à Tela de Início"</b>.</p>
      <p style="font-size:12px;color:var(--mut)">O ícone "Carreira" fica na tela do celular e abre o app em tela cheia. Ele conversa com o app aberto no PC (mesmo Wi-Fi). Se o endereço do PC mudar (o número acima), escaneie o código de novo.
-     No Android, se o app abrir com a barra do navegador: no Chrome do celular abra <code>chrome://flags</code>, procure "Insecure origins treated as secure", cole <code>${esc((C.url||'').split('/?')[0])}</code>, ative e reinicie o Chrome; depois instale de novo.</p>
+</p>
      <p style="font-size:12px;color:var(--mut)">Só quem tem esse link entra. Se o celular não abrir, confira se o Windows deixou o Python usar a rede privada.</p>`
    :C.ativo?`<p>Ligado, mas o app ainda não reiniciou ou o Windows bloqueou a rede. <button class="ghost" onclick="celular(true)">Tentar de novo</button></p>`
    :`<p style="margin:0 0 10px">Abre o app no navegador do celular, pela rede de casa. Nada sai para a internet.</p><button class="lime" onclick="celular(true)">Ligar acesso pelo celular</button>`}</div>`}

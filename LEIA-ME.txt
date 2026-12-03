@@ -1042,3 +1042,11 @@ VERSÃO 4.30.0 · mais efeito dentro do jogo
 VERSÃO 4.30.1 · botões para os testes
 - Elenco > Gestão > Conversa individual: "Colocar à venda" e "Tirar da venda" (com o PES aberto vai para a lista de
   transferências do jogo) e, no espaço de teste, "A rescisão funcionou no jogo".
+
+VERSÃO 4.31.0 · app Android e tela de celular sem arrastar
+- App Android de verdade (CarreiraPES21.apk): em Sistema > Celular aparece um código só para baixar o app. Instale
+  (o celular pede para permitir instalar de "fontes desconhecidas"). Ao abrir pela primeira vez, aponte a câmera para o
+  código do PC e escolha abrir com "Carreira PES 21" (ou cole o link). Ele abre em tela cheia, guarda o endereço e,
+  com o PC desligado, mostra um aviso com "Tentar de novo". Fotos e logos podem ser enviados pelo celular.
+- Tela vertical no celular: tudo cabe na largura (cartões em 2 colunas, textos quebram linha, quadros em uma coluna,
+  títulos menores). Só tabelas largas (classificação, estatísticas) rolam para o lado dentro do próprio quadro.
