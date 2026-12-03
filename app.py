@@ -2366,7 +2366,7 @@ class App:
         if not e.get('aberto') or not car or car.fin_off is None or not self.elenco:
             return
         pasta = CFG['pasta_jogo']
-        chave = (car.path, car.mtime)
+        chave = (car.path, car.mtime, e.get('sessao'))        # jogo reaberto = dica nova para o módulo
         if getattr(self, '_vivo_chave', None) != chave:
             self._vivo_chave = chave
             d = bytes(car.sf.data)

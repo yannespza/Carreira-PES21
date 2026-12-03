@@ -22,7 +22,7 @@ LUA = r'''-- AppCarreiraJogo.lua (App de Carreira PES 21): leva ao jogo ABERTO o
 -- quando o jogo lê o orçamento (menu de Negociações, uma vez por sessão).
 -- Jogadores: registro de 0x17C B na memória (Cheat Table do xAranaktu); acha pelo par "nº de registro + id";
 -- seta em id+0x117 (bits 0-2), dias de lesão em id+0x118.
-local m = { version = "0.13" }
+local m = { version = "0.14" }
 local HOOK = "\x8B\x87\xF4\xCB\x6E\x01\x89\x45\xC4\x48\x8D\x55\xC4\x48\x8D\x4D\xD0"
 local TAM = __TAM__
 local ORC, ORC2 = 0x16ECBF4, 0x16ECC04
@@ -537,7 +537,9 @@ end
 function m.display_frame(ctx)
     quadro = quadro + 1
     if quadro % 120 ~= 0 then return end
-    if not base() and quadro % 600 == 0 then achar_base() end
+    -- 0.14: só procura o Master League depois de o jogo carregar (~1 min) e só com dica nova do app: varrer a
+    -- memória enquanto o PES ainda está abrindo podia pegar uma região sendo liberada
+    if not base() and quadro >= 3600 and quadro % 600 == 0 then achar_base() end
     local b = base()
     if b and situacao == "esperando o menu de Negociações" then
         situacao = "pronto"
@@ -572,6 +574,8 @@ function m.init(ctx)
     ultimo_aplicar = t and t:match("id=(%d+)")
     local p = ler("pedido_memoria.txt")
     ultimo_copia = p and p:match("%d+")
+    local dc = ler("dica_base.txt")
+    ultima_dica = dc and dc:match("id=(%d+)")          -- dica antiga (de outra sessão) não vale
     if not (memory and memory.search_process and memory.allocate_codecave) then
         situacao = "este Sider não tem as funções de memória necessárias"
         log("AppCarreiraJogo: " .. situacao)

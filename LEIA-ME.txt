@@ -1054,3 +1054,8 @@ VERSÃO 4.31.0 · app Android e tela de celular sem arrastar
 VERSÃO 4.31.1 · entrar pelo celular com um código de 6 números
 - Abrindo o endereço do PC no celular (no app Android ou no navegador) aparece uma tela pedindo o código. Ele fica em
   Sistema > Celular, em destaque, junto com o endereço do PC. Só precisa digitar uma vez em cada celular.
+
+VERSÃO 4.31.2 · módulo do jogo mais cuidadoso na abertura do PES
+- O módulo AppCarreiraJogo (0.14) não procura mais a carreira na memória enquanto o PES ainda está abrindo: espera
+  cerca de 1 minuto e só usa a dica nova que o app manda para aquela sessão do jogo. Antes ele podia varrer a memória
+  logo no começo, quando o jogo ainda está montando tudo.
