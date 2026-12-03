@@ -1,0 +1,479 @@
+{
+ "acima_peito": {
+  "de": [
+   "Racing Club",
+   "Atletico Mineiro",
+   "Botafogo",
+   "Corinthians",
+   "Coritiba",
+   "Fluminense",
+   "Sao Paulo"
+  ],
+  "nome": "Acima do master",
+  "valor_base": 865000,
+  "vista": "frente",
+  "lugares": [
+   [
+    1026,
+    1178,
+    120,
+    55,
+    0,
+    1
+   ]
+  ],
+  "amostras": [
+   {
+    "de": "Racing Club",
+    "lugares": [
+     [
+      1024,
+      1259,
+      120,
+      55,
+      0,
+      1
+     ]
+    ]
+   },
+   {
+    "de": "Atletico Mineiro",
+    "lugares": [
+     [
+      1028,
+      1178,
+      60,
+      55,
+      0,
+      1
+     ]
+    ]
+   },
+   {
+    "de": "Botafogo",
+    "lugares": [
+     [
+      967,
+      1162,
+      120,
+      40,
+      0,
+      1
+     ]
+    ]
+   },
+   {
+    "de": "Corinthians",
+    "lugares": [
+     [
+      1029,
+      1096,
+      120,
+      55,
+      0,
+      1
+     ]
+    ]
+   },
+   {
+    "de": "Coritiba",
+    "lugares": [
+     [
+      1004,
+      1255,
+      112,
+      55,
+      0,
+      1
+     ]
+    ]
+   },
+   {
+    "de": "Fluminense",
+    "lugares": [
+     [
+      1028,
+      1186,
+      96,
+      52,
+      0,
+      1
+     ]
+    ]
+   },
+   {
+    "de": "Sao Paulo",
+    "lugares": [
+     [
+      1026,
+      1132,
+      120,
+      48,
+      0,
+      1
+     ]
+    ]
+   }
+  ]
+ },
+ "costas_baixo": {
+  "de": [
+   "Atletico Mineiro",
+   "Coritiba",
+   "Fluminense",
+   "Gremio",
+   "Santos",
+   "Sao Paulo",
+   "Vasco Da Gama",
+   "Penarol"
+  ],
+  "nome": "Costas (baixo)",
+  "valor_base": 1875000,
+  "vista": "costas",
+  "lugares": [
+   [
+    1023,
+    243,
+    274,
+    96,
+    180,
+    1
+   ]
+  ],
+  "amostras": [
+   {
+    "de": "Racing Club",
+    "lugares": [
+     [
+      1023,
+      266,
+      258,
+      148,
+      180,
+      1
+     ]
+    ]
+   },
+   {
+    "de": "River Plate",
+    "lugares": [
+     [
+      1091,
+      276,
+      174,
+      60,
+      180,
+      1
+     ]
+    ]
+   },
+   {
+    "de": "Atletico Mineiro",
+    "lugares": [
+     [
+      1022,
+      168,
+      164,
+      96,
+      180,
+      1
+     ]
+    ]
+   },
+   {
+    "de": "Coritiba",
+    "lugares": [
+     [
+      1032,
+      243,
+      288,
+      98,
+      180,
+      1
+     ]
+    ]
+   },
+   {
+    "de": "Fluminense",
+    "lugares": [
+     [
+      1023,
+      328,
+      222,
+      176,
+      180,
+      1
+     ]
+    ]
+   },
+   {
+    "de": "Gremio",
+    "lugares": [
+     [
+      1024,
+      160,
+      276,
+      88,
+      180,
+      1
+     ]
+    ]
+   },
+   {
+    "de": "Santos",
+    "lugares": [
+     [
+      1025,
+      198,
+      270,
+      316,
+      180,
+      1
+     ]
+    ]
+   },
+   {
+    "de": "Sao Paulo",
+    "lugares": [
+     [
+      1023,
+      160,
+      274,
+      52,
+      180,
+      1
+     ]
+    ]
+   },
+   {
+    "de": "Vasco Da Gama",
+    "lugares": [
+     [
+      966,
+      123,
+      332,
+      62,
+      180,
+      1
+     ]
+    ]
+   },
+   {
+    "de": "Penarol",
+    "lugares": [
+     [
+      1023,
+      385,
+      322,
+      94,
+      180,
+      1
+     ]
+    ]
+   }
+  ]
+ },
+ "gola": {
+  "de": [
+   "River Plate",
+   "Atletico Mineiro",
+   "Corinthians",
+   "Fluminense",
+   "Gremio",
+   "Palmeiras",
+   "Santos",
+   "Vasco Da Gama"
+  ],
+  "nome": "Perto da gola (par)",
+  "valor_base": 3030000,
+  "vista": "frente",
+  "lugares": [
+   [
+    891,
+    1087,
+    110,
+    62,
+    0,
+    1
+   ],
+   [
+    1164,
+    1068,
+    110,
+    70,
+    0,
+    -1
+   ]
+  ],
+  "amostras": [
+   {
+    "de": "River Plate",
+    "lugares": [
+     [
+      865,
+      1087,
+      110,
+      70,
+      0,
+      1
+     ],
+     [
+      1164,
+      1068,
+      110,
+      70,
+      0,
+      -1
+     ]
+    ]
+   },
+   {
+    "de": "Atletico Mineiro",
+    "lugares": [
+     [
+      900,
+      1070,
+      104,
+      68,
+      0,
+      1
+     ],
+     [
+      1144,
+      1053,
+      110,
+      70,
+      0,
+      -1
+     ]
+    ]
+   },
+   {
+    "de": "Corinthians",
+    "lugares": [
+     [
+      879,
+      1067,
+      110,
+      50,
+      0,
+      1
+     ],
+     [
+      1170,
+      1082,
+      110,
+      70,
+      0,
+      -1
+     ]
+    ]
+   },
+   {
+    "de": "Fluminense",
+    "lugares": [
+     [
+      863,
+      1049,
+      110,
+      62,
+      0,
+      1
+     ],
+     [
+      1190,
+      1052,
+      110,
+      70,
+      0,
+      -1
+     ]
+    ]
+   },
+   {
+    "de": "Gremio",
+    "lugares": [
+     [
+      959,
+      1125,
+      110,
+      70,
+      0,
+      1
+     ],
+     [
+      1145,
+      1044,
+      86,
+      70,
+      0,
+      -1
+     ]
+    ]
+   },
+   {
+    "de": "Palmeiras",
+    "lugares": [
+     [
+      865,
+      1087,
+      40,
+      20,
+      0,
+      1
+     ],
+     [
+      1144,
+      1110,
+      40,
+      20,
+      0,
+      -1
+     ]
+    ]
+   },
+   {
+    "de": "Santos",
+    "lugares": [
+     [
+      891,
+      1072,
+      86,
+      40,
+      0,
+      1
+     ],
+     [
+      1159,
+      1064,
+      86,
+      56,
+      0,
+      -1
+     ]
+    ]
+   },
+   {
+    "de": "Vasco Da Gama",
+    "lugares": [
+     [
+      897,
+      1114,
+      110,
+      56,
+      0,
+      1
+     ],
+     [
+      1193,
+      1090,
+      110,
+      70,
+      0,
+      -1
+     ]
+    ]
+   }
+  ]
+ }
+}

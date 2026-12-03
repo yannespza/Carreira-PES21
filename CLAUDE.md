@@ -81,6 +81,7 @@ Não reescreva a parte binária (`pescrypt.py`, `savedata.Career.write`, `escala
 - Troca de clube no mesmo save (proposta aceita no jogo): `App._trocou_de_clube` (estado novo pelo `career_state_path` com id do clube; antigo ganha `saida`; `st['assumiu']`).
 - Público: `matchday.bloco_torcida(..., publico)` escreve `[team:ID] base_home/base_away` no crowd_behavior.ini (GOGOSZ) a partir de `App._publico_prox` (bilheteria + humor). Energia de jogo: `fadiga_atualizar` põe teto 80/90 em `state['energia_vivo']` no dia do jogo.
 - Pesquisa de módulos Lua: doc do projeto `claude/modulos-lua-uteis.md`. crowd_attendance.lua do patch é ofuscado; injury_mod.lua usa `memory.search_process`.
+- 4.22.0 limpeza: `limpeza._direcao_caixa` (orientação das listras por pulos periódicos), `_periodico`, `_perfil_interno` (linhas/colunas com guarda de dominância), `_separar_escudo`, `_juntar_palavras`, regra "texto" contra falso desenho. Teste: `/tmp/kt/teste_limpa.py`. Posições aprendidas globais: `core/posicoes_aprendidas.json` + `data/posicoes_aprendidas.json` (times.aprender; aplica com ≥2 clubes, marca `aprendido_de`). Patrocínio por região: `sim.MERCADOS`/`mercado_ok(nome, e, pais, uf, regiao)` usado em `Engine.elegivel`.
 - Ainda NÃO feito: efetivar transferências/empréstimos.
 - Versão: cada publicação vai direto para o PC do usuário; marque etapas concluídas com `git tag`.
 

@@ -917,3 +917,20 @@ VERSÃO 4.21.0 · números do próprio jogo, troca de clube, público e energia 
   PagBank, Kia, Jeep, Chevrolet, Toyota, Hyundai, Honda, Emirates, Qatar Airways, Mastercard, Visa, Red Bull,
   Carrefour, McDonald's, Betfair e outras), com porte definido e referência de valores reais do mercado.
 - Feche e abra o PES para carregar o módulo novo (AppCarreiraJogo 0.11).
+
+VERSÃO 4.22.0 · limpeza de uniformes listrados e patrocínios por região
+- Limpeza dos uniformes mais caprichada em camisas de listras e faixas (testada em Corinthians, Peñarol, Santos,
+  Vasco, Atlético-MG, Botafogo, Grêmio, Fluminense, Palmeiras, São Paulo, Coritiba, Racing e River): o app descobre
+  para que lado vão as listras e refaz o tecido seguindo o desenho delas, sem borrão, barra lisa ou listra torta.
+- Palavras de patrocínio partidas em dois pedaços são unidas; escudo colado num patrocínio não é mais apagado junto;
+  patrocínio por cima de listras largas não é confundido com desenho da camisa.
+- Posições de patrocínio aprendidas valem para qualquer clube: o app guarda os lugares que encontrou (acima do peito,
+  barra das costas, gola etc.) e, quando um lugar aparece em pelo menos 2 clubes, oferece ele também para os outros.
+- Patrocínios críveis por região: banco estadual só no seu estado (Banrisul no RS, BRB no DF, Banpará no Pará,
+  Banese em Sergipe, Banestes no ES, Banco do Nordeste e Banco da Amazônia nas suas regiões), marcas brasileiras só em
+  clube brasileiro, marcas sul-americanas (Movistar, Avianca, Copa Airlines) só fora do Brasil; globais em qualquer um.
+- 21 logos novos na sua pasta: BMG, BRB, Banrisul, Banpará, Banese, Banestes, Banco do Nordeste, Banco da Amazônia,
+  Sicoob, Cresol, Inter, C6 Bank, Banco Pan, BTG Pactual, Safra, Mercantil, Banco Original, Santander, Movistar,
+  Avianca e Copa Airlines.
+- Para refazer o uniforme do seu clube com a limpeza nova: Uniformes > "Procurar de novo" e "Refazer a limpeza".
+  Nada vai para o jogo sem você aprovar.

@@ -372,8 +372,54 @@ class Times:
                     lugares[k] = [(bx0 + bx1) // 2, (by0 + by1) // 2, w, h, rot, 1 if k % 2 == 0 else -1]
             base['lugares'] = lugares
             base['aprendido'] = True
+        # 4.22: posições extras aprendidas em qualquer clube ficam guardadas e passam a valer para todos
+        glob = self._aprendidas()
+        mudou = False
+        for slot in EXTRAS:
+            if slot in slots and slots[slot].get('aprendido'):
+                reg = glob.setdefault(slot, {'de': []})
+                am = [x for x in reg.get('amostras', []) if x.get('de') != t.get('nome')]
+                am = (am + [{'de': t.get('nome'), 'lugares': slots[slot]['lugares']}])[-12:]
+                n_l = len(slots[slot]['lugares'])
+                med = []
+                for k in range(n_l):        # posição de cada lugar = mediana entre os clubes que a usam
+                    vs = [x['lugares'][k] for x in am if len(x['lugares']) == n_l and x['lugares'][k]]
+                    if not vs:
+                        med.append(slots[slot]['lugares'][k]); continue
+                    col = list(zip(*vs))
+                    med.append([int(sorted(c)[len(c) // 2]) for c in col[:4]] + [vs[-1][4], vs[-1][5]])
+                reg.update(nome=slots[slot]['nome'], valor_base=slots[slot]['valor_base'], vista=slots[slot]['vista'],
+                           lugares=med, amostras=am)
+                if t.get('nome') and t['nome'] not in reg['de']:
+                    reg['de'] = (reg['de'] + [t['nome']])[-8:]
+                mudou = True
+            elif slot not in slots and slot in glob and glob[slot].get('lugares') and len(glob[slot].get('de', [])) >= 2:
+                g = glob[slot]
+                slots[slot] = {'nome': g['nome'], 'valor_base': g['valor_base'], 'vista': g['vista'],
+                               'lugares': copy.deepcopy(g['lugares']), 'aprendido_de': g.get('de', [])}
+        if mudou:
+            self._salvar_aprendidas(glob)
         t['slots'] = slots
         t['ordem'] = [s for s in ORDEM_TODAS if s in slots]
+
+    def _aprendidas(self):
+        """Posições extras aprendidas: as que vêm com o app (testadas em uniformes do patch) + as do usuário."""
+        out = {}
+        for p in (os.path.join(os.path.dirname(__file__), 'posicoes_aprendidas.json'),
+                  os.path.join(self.data, 'posicoes_aprendidas.json')):
+            try:
+                with open(p, encoding='utf-8') as f:
+                    out.update(json.load(f))
+            except (OSError, ValueError):
+                pass
+        return out
+
+    def _salvar_aprendidas(self, glob):
+        try:
+            with open(os.path.join(self.data, 'posicoes_aprendidas.json'), 'w', encoding='utf-8') as f:
+                json.dump(glob, f, ensure_ascii=False, indent=1)
+        except OSError:
+            pass
 
     def preparar(self, t, so_detectar=False, depois=None):
         """Roda em segundo plano: detecta e (se pedido) limpa. 'depois' é chamado no fim."""

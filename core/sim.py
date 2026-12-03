@@ -32,7 +32,53 @@ EMPRESAS_PADRAO = {
     'LG': ('eletronicos', 'media'), 'Carrefour': ('supermercado', 'grande'), "McDonald's": ('alimentacao', 'grande'),
     'Burger King': ('alimentacao', 'media'), 'Shell': ('combustivel', 'grande'), 'DHL': ('logistica', 'media'),
     'Betfair': ('apostas', 'grande'),
+    # 4.22: bancos nacionais e regionais e marcas da América do Sul
+    'BRB': ('banco', 'media'), 'Banrisul': ('banco', 'media'), 'BMG': ('banco', 'media'),
+    'Banco da Amazônia': ('banco', 'pequena'), 'Banpará': ('banco', 'pequena'), 'Banese': ('banco', 'pequena'),
+    'Banco do Nordeste': ('banco', 'media'), 'Banestes': ('banco', 'pequena'), 'Sicoob': ('banco', 'media'),
+    'Cresol': ('banco', 'pequena'), 'Inter': ('banco', 'media'), 'C6 Bank': ('banco', 'media'),
+    'Banco Pan': ('banco', 'media'), 'BTG Pactual': ('banco', 'grande'), 'Safra': ('banco', 'grande'),
+    'Mercantil': ('banco', 'pequena'), 'Banco Original': ('banco', 'pequena'), 'Santander': ('banco', 'grande'),
+    'Movistar': ('telecom', 'grande'), 'Avianca': ('aviacao', 'media'), 'Copa Airlines': ('aviacao', 'media'),
 }
+
+# 4.22: onde cada marca atua. Sem entrada: só Brasil. Marca mundial (GLOBAIS ou marcada no app): qualquer país.
+# 'ufs': só clubes desses estados (marca regional); 'regioes': regiões do Brasil.
+AMERICA_SUL = {'Brasil', 'Argentina', 'Uruguai', 'Chile', 'Colombia', 'Equador', 'Paraguai', 'Peru', 'Bolivia',
+               'Venezuela'}
+LATAM = AMERICA_SUL | {'Mexico', 'Costa Rica', 'CONCACAF'}
+MERCADOS = {
+    'Movistar': {'paises': {'Argentina', 'Chile', 'Colombia', 'Peru', 'Uruguai', 'Venezuela', 'Equador', 'Mexico'}},
+    'Avianca': {'paises': {'Colombia', 'Equador', 'Peru', 'Bolivia', 'Brasil', 'Costa Rica', 'CONCACAF'}},
+    'Copa Airlines': {'paises': LATAM},
+    'Claro': {'paises': LATAM}, 'Mercado Livre': {'paises': {'Brasil', 'Argentina', 'Mexico', 'Colombia', 'Chile', 'Uruguai', 'Peru'}},
+    'Mercado Pago': {'paises': {'Brasil', 'Argentina', 'Mexico', 'Colombia', 'Chile', 'Uruguai', 'Peru'}},
+    'Nubank': {'paises': {'Brasil', 'Mexico', 'Colombia'}},
+    'Santander': {'paises': {'Brasil', 'Argentina', 'Chile', 'Mexico', 'Uruguai', 'Peru'}},
+    'iti Itau': {'paises': {'Brasil', 'Chile', 'Uruguai', 'Paraguai', 'Argentina', 'Colombia'}},
+    'Shopee': {'paises': {'Brasil', 'Mexico', 'Colombia', 'Chile'}},
+    'iFood': {'paises': {'Brasil', 'Colombia'}},
+    'Banrisul': {'ufs': {'RS'}}, 'Banpará': {'ufs': {'PA'}}, 'Banese': {'ufs': {'SE'}}, 'Banestes': {'ufs': {'ES'}},
+    'Banco da Amazônia': {'regioes': {'Norte'}}, 'Banco do Nordeste': {'regioes': {'Nordeste'}},
+    'Cresol': {'ufs': {'PR', 'SC', 'RS'}}, 'Jacomar': {'ufs': {'PR'}}, 'Condor': {'ufs': {'PR', 'SC'}},
+    'Rede Condor': {'ufs': {'PR', 'SC'}}, 'Mercantil': {'ufs': {'MG'}}, 'Madero': {'ufs': {'PR', 'SC', 'RS', 'SP'}},
+}
+
+
+def mercado_ok(nome, e, pais, uf=None, regiao=None):
+    """A marca faz sentido para um clube desse país/estado? (time argentino não recebe banco gaúcho)"""
+    if e_global(nome, e):
+        return True
+    m = MERCADOS.get(nome, {})
+    paises = m.get('paises') or {'Brasil'}
+    if (pais or 'Brasil') not in paises:
+        return False
+    if (pais or 'Brasil') == 'Brasil':
+        if m.get('ufs') and uf and uf not in m['ufs']:
+            return False
+        if m.get('regioes') and regiao and regiao not in m['regioes']:
+            return False
+    return True
 
 # referência de mercado (contratos reais divulgados pela imprensa, 2025/2026), mostrada na lista de empresas
 REFERENCIAS = {
@@ -50,6 +96,15 @@ REFERENCIAS = {
     'Jeep': 'Já foi patrocinadora de camisa de grandes clubes brasileiros; montadoras pagam omoplata/costas.',
     'Chevrolet': 'Montadora com histórico de patrocínio de camisa no Brasil.',
     'Red Bull': 'Dona do Red Bull Bragantino; investe em futebol próprio.',
+    'BRB': 'Banco de Brasília: omoplata do Flamengo, R$ 25 mi/ano.',
+    'Banrisul': 'Banco gaúcho: patrocina Grêmio e Internacional há mais de 20 anos.',
+    'BMG': 'Banco mineiro com histórico em grandes clubes (Corinthians, Vasco).',
+    'Banpará': 'Banco do Pará: parceiro de Remo e Paysandu.',
+    'Banco do Nordeste': 'Banco público do Nordeste: perfil de clubes da região.',
+    'Banco da Amazônia': 'Banco público da região Norte.',
+    'Movistar': 'Telefônica na América do Sul (Argentina, Chile, Colômbia, Peru, Uruguai...). Não atua no Brasil.',
+    'Avianca': 'Companhia aérea colombiana; mercados andinos e América Central.',
+    'Copa Airlines': 'Companhia aérea do Panamá com rotas por toda a América Latina.',
 }
 
 
@@ -185,10 +240,15 @@ class Engine:
                         x['de'] = x['de'].replace(velho, novo, 1)
 
     def elegivel(self, nome):
-        """Clube de fora do Brasil só recebe propostas de marcas mundiais."""
-        if (self.s.get('pais') or 'Brasil') == 'Brasil':
-            return True
-        return e_global(nome, self.s['empresas'].get(nome))
+        """Marca crível para o clube: país onde ela atua, estado/região (marca regional) ou marca mundial."""
+        if not hasattr(self, '_local'):
+            try:
+                from . import cidades
+                self._local = cidades.do_time(self.clube) or {}
+            except Exception:
+                self._local = {}
+        return mercado_ok(nome, self.s['empresas'].get(nome), self.s.get('pais') or 'Brasil',
+                          self._local.get('uf'), self._local.get('regiao'))
 
     # ---------- utilidades ----------
     def _id(self):
