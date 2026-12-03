@@ -749,3 +749,15 @@ VERSÃO 4.14.5 · mangas e fim do teste obrigatório
 - Táticas/formações: não pedem mais o teste no espaço de teste. Montou, mandou para o jogo.
 - Uniformes: o logo da parte de trás das mangas volta a ficar na vertical, como o da frente, mas virado ao
   contrário dele, para ler de quem olha por trás sem ficar espelhado. O app regrava os uniformes sozinho.
+
+VERSÃO 4.15.0 · moral de verdade no jogo (setas) e o app aplicando sozinho
+- Achei no save a SETA DE CONDIÇÃO de cada jogador (a setinha do plano de jogo). Conferi com as suas fotos: 30 de
+  30 jogadores certos, antes e depois de passar o tempo.
+- A moral das cartas agora vem do próprio save (não precisa mais salvar os "Dados do time").
+- Tudo o que mexe na moral no app vai para a seta do jogo SOZINHO: elogio ou crítica da imprensa, coletiva,
+  conversa com o técnico, vestiário, capitão, metas, renovação, convocação, sequência de vitórias/derrotas etc.
+  Cada efeito sobe ou desce a seta uma vez (o elenco todo, no máximo um degrau por vez).
+- Lesões do departamento médico também vão para o jogo sozinhas, sem precisar clicar em "Aplicar no jogo".
+- Depois que o app grava, volte ao menu do PES e carregue a carreira de novo para valer (não salve antes).
+- Espaço de teste, Departamento médico: botão "Teste de nomes de lesão" (manda 16 mensagens do médico com códigos
+  diferentes para descobrir o nome de cada lesão no jogo).

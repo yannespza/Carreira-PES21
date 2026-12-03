@@ -716,8 +716,9 @@ def preparar_lesao(data: bytearray, pid, nreg, dia, volta, competicao=17, codigo
     for o in reversed(validas):
         tipo, dt_ = struct.unpack_from('<II', d, o)
         if tipo == 0x11 and struct.unpack_from('<I', d, o + 0x28)[0] == pid and (_data_cod(dt_) or '') >= dia:
-            desfazer = [(vaga, d[vaga:vaga + 20]), (o + 0x48, d[o + 0x48:o + 0x4C])]
+            desfazer = [(vaga, d[vaga:vaga + 20]), (o + 0x44, d[o + 0x44:o + 0x4C])]
             struct.pack_into('<5I', data, vaga, nreg, pid, _cod_data(dia), competicao, 1)
+            struct.pack_into('<H', data, o + 0x44, codigo & 0xFFFF)
             struct.pack_into('<I', data, o + 0x48, _cod_data(volta))
             return desfazer
     livre = base + 80 * cont
@@ -732,6 +733,25 @@ def preparar_lesao(data: bytearray, pid, nreg, dia, volta, competicao=17, codigo
     data[livre:livre + 80] = msg
     data[pos] = (cont + 1) % CAIXA_VAGAS
     return desfazer
+
+
+def preparar_teste_codigos(data: bytearray, pid, nreg, dia, volta, codigos):
+    """Só para descobrir os nomes das lesões: uma mensagem do médico por código, para o mesmo jogador."""
+    cx = _caixa(bytes(data))
+    if not cx or cx[1] is None:
+        raise ValueError('Não achei a caixa de mensagens do jogo no save.')
+    base, pos, cont, _ = cx
+    for c in codigos:
+        livre = base + 80 * cont
+        msg = bytearray(_MSG_LESAO)
+        struct.pack_into('<I', msg, 0x04, _cod_data(dia))
+        struct.pack_into('<I', msg, 0x24, nreg)
+        struct.pack_into('<I', msg, 0x28, pid)
+        struct.pack_into('<H', msg, 0x44, c & 0xFFFF)
+        struct.pack_into('<I', msg, 0x48, _cod_data(volta))
+        data[livre:livre + 80] = msg
+        cont = (cont + 1) % CAIXA_VAGAS
+    data[pos] = cont
 
 
 # ---------------- bloco comprimido dos jogadores (dias de lesão) ----------------
@@ -814,12 +834,12 @@ def _registro_jogador(raw, pid, team_id=None, nreg=None):
     return None
 
 
-def dias_lesao_jogo(data, pids, team_id=None):
-    """Dias de lesão que o próprio jogo conta para cada jogador (0 = disponível)."""
-    try:
-        _, peds = _bloco_pedacos(data)
-    except Exception:
-        return {}
+SETA_OFF = 0x74     # u16 a partir do id: bits 0-6 = ?, bits 7-9 = SETA DE CONDIÇÃO (0 ↓, 1 ↘, 2 →, 3 ↗, 4 ↑)
+
+
+def _bloco_ler(data, pids, team_id=None):
+    """{pid: posição dos dias de lesão no bloco} e o bloco descomprimido inteiro."""
+    _, peds = _bloco_pedacos(data)
     blob = b''.join(p['raw'] for p in peds)
     out = {}
     for pid in pids:
@@ -827,33 +847,76 @@ def dias_lesao_jogo(data, pids, team_id=None):
         if i is None and team_id is not None:       # chegou de outro clube: o registro ainda traz o clube antigo
             i = _registro_jogador(blob, pid)
         if i is not None:
-            out[pid] = blob[i]
-    return out
+            out[pid] = i
+    return out, blob
 
 
-def preparar_dias_lesao(data: bytearray, pid, dias, team_id=None, nreg=None):
-    """Grava os dias de lesão do jogador no bloco comprimido (o pedaço é recomprimido do mesmo tamanho).
-    Devolve o desfazer."""
+def dias_lesao_jogo(data, pids, team_id=None):
+    """Dias de lesão que o próprio jogo conta para cada jogador (0 = disponível)."""
+    try:
+        pos, blob = _bloco_ler(data, pids, team_id)
+    except Exception:
+        return {}
+    return {pid: blob[i] for pid, i in pos.items()}
+
+
+def setas_jogo(data, pids, team_id=None):
+    """Seta de condição de cada jogador no jogo: 0 ↓ péssima, 1 ↘, 2 → normal, 3 ↗, 4 ↑ ótima.
+    Conferido com o plano de jogo em 03/12/2026 (30 de 30 jogadores)."""
+    try:
+        pos, blob = _bloco_ler(data, pids, team_id)
+    except Exception:
+        return {}
+    off = SETA_OFF - LESAO_DIAS
+    return {pid: (struct.unpack_from('<H', blob, i + off)[0] >> 7) & 7 for pid, i in pos.items()}
+
+
+def _bloco_editar(data: bytearray, mudancas, team_id=None):
+    """Aplica mudanças nas fichas do bloco comprimido. mudancas = {pid: função(bytearray_do_bloco, pos_dias)}.
+    Recomprime cada pedaço alterado uma vez, do MESMO tamanho. Devolve o desfazer."""
     base, peds = _bloco_pedacos(bytes(data))
     if base is None:
         raise ValueError('Não achei o bloco dos jogadores no save.')
-    blob = b''.join(p['raw'] for p in peds)
-    i = _registro_jogador(blob, pid, team_id, nreg)
-    if i is None:
-        i = _registro_jogador(blob, pid, None, nreg)
-    if i is None:
-        raise ValueError('Não achei a ficha do jogador no bloco do save.')
-    pos = i
+    blob = bytearray(b''.join(p['raw'] for p in peds))
+    for pid, fn in mudancas.items():
+        nreg = None
+        if isinstance(pid, tuple):
+            pid, nreg = pid
+        i = _registro_jogador(bytes(blob), pid, team_id, nreg)
+        if i is None:
+            i = _registro_jogador(bytes(blob), pid, None, nreg)
+        if i is None:
+            raise ValueError('Não achei a ficha do jogador no bloco do save.')
+        fn(blob, i)
+    desfazer, ini = [], 0
     for p in peds:
-        if pos < len(p['raw']):
-            break
-        pos -= len(p['raw'])
-    raw = bytearray(p['raw'])
-    raw[pos] = max(0, min(255, int(dias)))
-    z = _deflate_exato(bytes(raw), p['comp'])
-    desfazer = [(p['ini'], bytes(data[p['ini']:p['ini'] + p['comp']]))]
-    data[p['ini']:p['ini'] + p['comp']] = z
+        novo = bytes(blob[ini:ini + len(p['raw'])])
+        ini += len(p['raw'])
+        if novo == p['raw']:
+            continue
+        z = _deflate_exato(novo, p['comp'])
+        desfazer.append((p['ini'], bytes(data[p['ini']:p['ini'] + p['comp']])))
+        data[p['ini']:p['ini'] + p['comp']] = z
     return desfazer
+
+
+def preparar_dias_lesao(data: bytearray, pid, dias, team_id=None, nreg=None):
+    """Grava os dias de lesão do jogador no bloco comprimido. Devolve o desfazer."""
+    def fn(blob, i):
+        blob[i] = max(0, min(255, int(dias)))
+    return _bloco_editar(data, {(pid, nreg): fn}, team_id)
+
+
+def preparar_setas(data: bytearray, setas, team_id=None):
+    """Grava a seta de condição (0..4) de vários jogadores: {pid: seta}. Devolve o desfazer."""
+    off = SETA_OFF - LESAO_DIAS
+
+    def faz(v):
+        def fn(blob, i):
+            w = struct.unpack_from('<H', blob, i + off)[0]
+            struct.pack_into('<H', blob, i + off, (w & ~(7 << 7)) | ((max(0, min(4, int(v))) & 7) << 7))
+        return fn
+    return _bloco_editar(data, {pid: faz(v) for pid, v in setas.items()}, team_id)
 
 
 TRAVA = None          # função(caminho) -> motivo para não gravar agora, ou None (o app define)

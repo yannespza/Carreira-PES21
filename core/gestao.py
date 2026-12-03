@@ -98,6 +98,26 @@ def moral_ajuste(state, nome, delta, data, motivo, dias=10):
     g['moral_aj'] = aj[-120:]
 
 
+def moral_para_jogo(state, elenco, setas):
+    """Efeitos de moral ainda não levados ao jogo -> nova seta de cada jogador {pid: seta}. Individual soma;
+    elenco todo ('*') vale no máximo ±1; no total, ±2 por vez. Marca os efeitos usados com 'jogo'."""
+    aj = (state.get('gestao') or {}).get('moral_aj', [])
+    novos = [a for a in aj if not a.get('jogo')]
+    if not novos:
+        return {}, []
+    grupo = max(-1, min(1, sum(a['delta'] for a in novos if a['nome'] == '*')))
+    out = {}
+    for j in elenco:
+        if j['id'] not in setas:
+            continue
+        d = grupo + sum(a['delta'] for a in novos if a['nome'] == j['nome'])
+        d = max(-2, min(2, d))
+        nova = max(0, min(4, setas[j['id']] + d))
+        if nova != setas[j['id']]:
+            out[j['id']] = nova
+    return out, novos
+
+
 def moral_efetiva(state, elenco, hoje):
     """Moral do jogo (Dados do time) mais os efeitos ativos do app (notícias, eventos, resultados)."""
     if not hoje:
@@ -110,8 +130,10 @@ def moral_efetiva(state, elenco, hoje):
         meus = [a for a in ativos if a['nome'] == j['nome'] or (a['nome'] == '*' and base is not None)]
         if not meus:
             continue
-        grupo = sum(a['delta'] for a in meus if a['nome'] == '*')
-        soma = sum(a['delta'] for a in meus if a['nome'] != '*') + max(-1, min(1, grupo))
+        # o que já foi gravado na seta do jogo (a['jogo']) já está na moral do jogo: não soma de novo
+        pend = [a for a in meus if not a.get('jogo')]
+        grupo = sum(a['delta'] for a in pend if a['nome'] == '*')
+        soma = sum(a['delta'] for a in pend if a['nome'] != '*') + max(-1, min(1, grupo))
         j['moral_app'] = int(max(0, min(4, (2 if base is None else base) + soma)))
         j['moral_motivos'] = [f"{'+' if a['delta'] > 0 else ''}{a['delta']} {a['motivo']}" for a in meus][-4:]
 

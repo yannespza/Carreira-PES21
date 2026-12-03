@@ -27,6 +27,21 @@ LESOES_JOGO = [
 ]
 CHANCE_JOGO = 0.14
 
+# código do diagnóstico na mensagem do médico do PES (+0x44 da mensagem 0x11). Conferidos com as telas do jogo.
+# Os que faltam saem como entorse de tornozelo (2) até serem descobertos (teste de códigos no espaço de teste).
+CODIGOS_JOGO = {'Entorse de tornozelo': 2}
+
+
+def codigo_jogo(ev):
+    """Código de diagnóstico do PES para a lesão do app."""
+    t = (ev.get('titulo') or '').replace(' (teste)', '')
+    if t in CODIGOS_JOGO:
+        return CODIGOS_JOGO[t]
+    for k, v in CODIGOS_JOGO.items():
+        if k.lower() in t.lower():
+            return v
+    return 2
+
 
 def gravidade(dias):
     return 'leve' if dias <= 10 else 'moderada' if dias <= 30 else 'grave'

@@ -380,9 +380,21 @@ class App:
             nomes = savedata.nomes_jogadores(edit) if os.path.exists(edit) else {}
             el = [{'id': i, **nomes.get(i, {'nome': f'Jogador {i}', 'pos': ''})} for i in ids]
             self.aovivo.jogadores = nomes          # goleador ao vivo: id -> nome
-            # moral: só existe no arquivo "Dados do time" (USERT...) que o jogo grava quando você salva o elenco
+            # moral = seta de condição do plano de jogo, lida do próprio save (conferida em 03/12/2026)
             us = sorted(glob.glob(os.path.join(os.path.dirname(car.path), 'USERT*')), key=os.path.getmtime)
             self.moral_data = None
+            try:
+                setas = savedata.setas_jogo(bytes(car.sf.data), ids, car.team_id)
+            except Exception:
+                log(traceback.format_exc())
+                setas = {}
+            self.setas_jogo = setas
+            if setas:
+                for j in el:
+                    if j['id'] in setas:
+                        j['moral'] = setas[j['id']]
+                self.moral_data = 'save do jogo'
+                us = [u for u in us if 0]          # contratos já vêm do save; o "Dados do time" não é mais preciso
             if us:
                 try:
                     mor = savedata.dados_usert(us[-1], ids)
@@ -965,6 +977,16 @@ class App:
             if self.state and self.state.get('data') and medico.energia_lesionados(self.state, sim.s2d(self.state['data'])):
                 with LOCK:
                     self.persist()
+            # decisões novas do app (coletiva, imprensa, DM...) vão para o jogo sem esperar o próximo save
+            if self.state and any(not a.get('jogo') for a in (self.state.get('gestao') or {}).get('moral_aj', [])) or \
+                    any(e.get('tipo') == 'lesao' and not e.get('no_jogo') and e.get('volta', '') > (self.state or {}).get('data', '')
+                        and (e.get('no_jogo_tent') or 0) < 3 for e in ((self.state or {}).get('gestao') or {}).get('eventos', [])):
+                with LOCK:
+                    try:
+                        self.sincronizar_jogo()
+                    except Exception:
+                        log(traceback.format_exc())
+                    self.persist()
             # save não mudou: se ficou crédito/multa pendente (ex.: falha ao gravar), tenta de novo
             if time.time() >= getattr(self, '_prox_tentativa', 0) and self.engine and self.career and (self.engine.pagamentos_pendentes() or any(
                     x['status'] == 'pendente' for x in (self.state or {}).get('multas', []) + (self.state or {}).get('debitos', []))
@@ -1088,6 +1110,10 @@ class App:
                 log(traceback.format_exc())
             if any(x['status'] == 'pendente' for x in st.get('debitos', [])) or st.get('energia_pend') or st.get('energia_set'):
                 self.aplicar_creditos()        # punição do diretor de futebol (verba retirada)
+            try:
+                self.sincronizar_jogo()
+            except Exception:
+                log(traceback.format_exc())
             st['eventos'] = [e for e in st.get('eventos', []) if e['tipo'] != 'kits']
             self.persist()
         self.status['lendo'] = False
@@ -1667,9 +1693,34 @@ class App:
                     'texto': f"Lesão de teste criada no espaço de teste. Volta prevista: {sim.s2d(volta).strftime('%d/%m/%Y')}.",
                     'volta': volta, 'dias': dias})
 
+    def _preparar_lesao(self, car, ev, ids, hoje):
+        """Coloca a lesão do app no save em memória (lista de afastados, mensagem do médico e os dias que o jogo
+        conta). Devolve o desfazer; quem chama grava."""
+        d = bytes(car.sf.data)
+        cont = savedata.contratos_clube(d, ids).get(ev['jogador_id'])
+        if not cont:
+            raise ValueError(f"Não achei o registro de {ev['jogador']} no save.")
+        # campeonato do último jogo do clube (o jogador fica fora de todos, mas o jogo anota um)
+        comp = 17
+        meus = [p for p in getattr(self, '_partidas', None) or [] if self.tid() in (p['mandante'], p['visitante'])
+                and p['data'] <= hoje and p.get('escalacao_mandante')]
+        if meus:
+            comp = max(meus, key=lambda p: p['data'])['torneio'] & 0x3FF
+        dia = min(ev['data'], hoje)
+        desfazer = savedata.preparar_lesao(car.sf.data, ev['jogador_id'], cont['nreg'], dia, ev['volta'], comp,
+                                           codigo=medico.codigo_jogo(ev))
+        try:
+            hoje_jogo = sim.d2s(car.date) if car.date else hoje
+            dias = max(1, (sim.s2d(ev['volta']) - sim.s2d(hoje_jogo)).days)
+            desfazer += savedata.preparar_dias_lesao(car.sf.data, ev['jogador_id'], dias, self.tid(), cont['nreg'])
+        except Exception:
+            for o, b in reversed(desfazer):
+                car.sf.data[o:o + len(b)] = b
+            raise
+        return desfazer
+
     def lesao_no_jogo(self, ev_id):
-        """Leva uma lesão do departamento médico do app para o jogo: lista de afastados + mensagem do médico com a
-        data de volta (o PES conta os dias por ela). Gravação nova: só no espaço de teste até confirmar."""
+        """Leva uma lesão do departamento médico do app para o jogo (botão do DM)."""
         car = self.career
         st = self.state or {}
         if not car or not st.get('data'):
@@ -1686,24 +1737,9 @@ class App:
         self.gravacao_liberada('lesao_jogo')
         if os.path.getmtime(car.path) != car.mtime:
             raise ValueError('O jogo salvou de novo. Espere o app ler o save e tente outra vez.')
-        d = bytes(car.sf.data)
         ids = [j['id'] for j in self.elenco or []]
-        cont = savedata.contratos_clube(d, ids).get(ev['jogador_id'])
-        if not cont:
-            raise ValueError(f"Não achei o registro de {ev['jogador']} no save.")
-        # campeonato do último jogo do clube (o jogador fica fora de todos, mas o jogo anota um)
-        comp = 17
-        meus = [p for p in getattr(self, '_partidas', None) or [] if self.tid() in (p['mandante'], p['visitante'])
-                and p['data'] <= hoje and p.get('escalacao_mandante')]
-        if meus:
-            comp = max(meus, key=lambda p: p['data'])['torneio'] & 0x3FF
-        dia = min(ev['data'], hoje)
-        desfazer = savedata.preparar_lesao(car.sf.data, ev['jogador_id'], cont['nreg'], dia, ev['volta'], comp)
+        desfazer = self._preparar_lesao(car, ev, ids, hoje)
         try:
-            # o que o jogo realmente usa: os dias que faltam, na ficha do jogador do bloco comprimido
-            hoje_jogo = sim.d2s(car.date) if car.date else hoje
-            dias = max(1, (sim.s2d(ev['volta']) - sim.s2d(hoje_jogo)).days)
-            desfazer += savedata.preparar_dias_lesao(car.sf.data, ev['jogador_id'], dias, self.tid(), cont['nreg'])
             car.write(os.path.join(DATA, 'backups_save'), log, f"lesão no jogo: {ev['jogador']}")
         except Exception:
             for o, b in reversed(desfazer):
@@ -1716,6 +1752,102 @@ class App:
         self.status['aviso'] = (f"{ev['jogador']} foi afastado no jogo até {sim.s2d(ev['volta']).strftime('%d/%m/%Y')}. "
                                 'Volte ao menu do PES e carregue a carreira: ele deve aparecer lesionado no plano de jogo '
                                 'e chega uma mensagem do médico.')
+
+    def teste_codigos_lesao(self, jid, de=0, ate=15):
+        """Espaço de teste: manda mensagens do médico com os códigos de..ate para descobrir o nome de cada lesão."""
+        if not self.no_slot_teste():
+            raise ValueError('O teste de códigos só roda no espaço de teste.')
+        car, st = self.career, self.state or {}
+        if not car or not st.get('data'):
+            raise ValueError('O app ainda não leu o save.')
+        ids = [j['id'] for j in self.elenco or []]
+        cont = savedata.contratos_clube(bytes(car.sf.data), ids).get(int(jid))
+        if not cont:
+            raise ValueError('Jogador não encontrado no save.')
+        hoje = sim.d2s(car.date) if car.date else st['data']
+        volta = sim.d2s(sim.s2d(hoje) + dt.timedelta(days=10))
+        antes = bytes(car.sf.data)
+        savedata.preparar_teste_codigos(car.sf.data, int(jid), cont['nreg'], hoje, volta, list(range(int(de), int(ate) + 1)))
+        try:
+            car.write(os.path.join(DATA, 'backups_save'), log, f'teste de códigos de lesão {de}-{ate}')
+        except Exception:
+            car.sf.data[:] = antes
+            raise
+        self.save_mtime = car.mtime
+        self.status['aviso'] = (f'Mandei {int(ate) - int(de) + 1} mensagens do médico (códigos {de} a {ate}, da mais antiga '
+                                'para a mais nova). Carregue a carreira de teste e leia cada uma.')
+
+    def sincronizar_jogo(self):
+        """Leva ao jogo, sozinho, o que o app decidiu: lesões do departamento médico e a moral (seta de condição)
+        mexida por imprensa, coletiva, vestiário etc. Uma gravação só, com cópia de segurança."""
+        car, st = self.career, self.state or {}
+        if not car or not st.get('data') or not self.elenco or not CFG.get('sincronizar_jogo', True):
+            return
+        if savedata.TRAVA and savedata.TRAVA(car.path):
+            return
+        if os.path.getmtime(car.path) != car.mtime or time.time() < getattr(self, '_prox_sinc', 0):
+            return
+        hoje = st['data']
+        g = st.setdefault('gestao', {})
+        if not g.get('moral_jogo_desde'):            # efeitos antigos ficam só no app
+            g['moral_jogo_desde'] = hoje
+            for a in g.get('moral_aj', []):
+                a['jogo'] = True
+        ids = [j['id'] for j in self.elenco]
+        afj = {j['id']: j.get('afastado_jogo') for j in self.elenco}
+        lesoes = [e for e in g.get('eventos', []) if e.get('tipo') == 'lesao' and e.get('volta', '') > hoje
+                  and e.get('jogador_id') in afj and not (afj[e['jogador_id']] or {}).get('volta') == e['volta']
+                  and (e.get('no_jogo_tent') or 0) < 3]
+        setas_novas, usados = gestao.moral_para_jogo(st, self.elenco, getattr(self, 'setas_jogo', {}) or {})
+        if not lesoes and not setas_novas:
+            for a in usados:                  # nada a mudar na seta (já no limite): conta como levado
+                a['jogo'] = True
+            return
+        desfazer, feitas = [], []
+        try:
+            for ev in lesoes:
+                ev['no_jogo_tent'] = (ev.get('no_jogo_tent') or 0) + 1
+                try:
+                    desfazer += self._preparar_lesao(car, ev, ids, hoje)
+                    feitas.append(ev)
+                except Exception as e:
+                    log('lesão não foi para o jogo:', ev.get('jogador'), e)
+            if setas_novas:
+                desfazer += savedata.preparar_setas(car.sf.data, setas_novas, self.tid())
+            if not desfazer:
+                return
+            partes = []
+            if feitas:
+                partes.append('lesão: ' + ', '.join(e['jogador'] for e in feitas))
+            if setas_novas:
+                partes.append(f'moral de {len(setas_novas)} jogador(es)')
+            car.write(os.path.join(DATA, 'backups_save'), log, 'app no jogo: ' + '; '.join(partes))
+        except Exception as e:
+            for o, b in reversed(desfazer):
+                car.sf.data[o:o + len(b)] = b
+            log('não levou ao jogo:', e)
+            self._prox_sinc = time.time() + 30
+            return
+        self.save_mtime = car.mtime
+        for ev in feitas:
+            ev['no_jogo'] = {'em': hoje, 'volta': ev['volta']}
+        for a in usados:
+            a['jogo'] = True
+        nomes = {j['id']: j['nome'] for j in self.elenco}
+        for pid, v in setas_novas.items():
+            self.setas_jogo[pid] = v
+            for j in self.elenco:
+                if j['id'] == pid:
+                    j['moral'] = v
+        self._afastados_jogo(car, None)
+        reg = st.setdefault('no_jogo_hist', [])
+        reg.append({'data': hoje, 'lesoes': [e['jogador'] for e in feitas],
+                    'setas': {nomes.get(p, str(p)): v for p, v in setas_novas.items()}})
+        st['no_jogo_hist'] = reg[-60:]
+        log('levado ao jogo:', '; '.join(partes))
+        self.status['aviso'] = ('Levei ao jogo: ' + '; '.join(partes) + '. No PES, volte ao menu e carregue a carreira '
+                                'para valer (não salve antes de recarregar).')
+        self.state['aviso_recarregar'] = True
 
     def formacoes_catalogo(self):
         """Todas as formações dos times do patch (lidas do EDIT), em cache até o EDIT mudar."""
@@ -3427,6 +3559,11 @@ class H(BaseHTTPRequestHandler):
                 if u.path == '/api/dm/no_jogo':
                     with LOCK:
                         A.lesao_no_jogo(body.get('id'))
+                        A.persist()
+                    return self.send(200, {'ok': True})
+                if u.path == '/api/dm/teste_codigos':
+                    with LOCK:
+                        A.teste_codigos_lesao(body.get('jogador'), body.get('de', 0), body.get('ate', 15))
                         A.persist()
                     return self.send(200, {'ok': True})
                 if u.path == '/api/dm/lesao_teste':
