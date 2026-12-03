@@ -22,7 +22,7 @@ LUA = r'''-- AppCarreiraJogo.lua (App de Carreira PES 21): leva ao jogo ABERTO o
 -- quando o jogo lê o orçamento (menu de Negociações, uma vez por sessão).
 -- Jogadores: registro de 0x17C B na memória (Cheat Table do xAranaktu); acha pelo par "nº de registro + id";
 -- seta em id+0x117 (bits 0-2), dias de lesão em id+0x118.
-local m = { version = "0.5" }
+local m = { version = "0.6" }
 local HOOK = "\x8B\x87\xF4\xCB\x6E\x01\x89\x45\xC4\x48\x8D\x55\xC4\x48\x8D\x4D\xD0"
 local TAM = __TAM__
 local ORC, ORC2 = 0x16ECBF4, 0x16ECC04
@@ -104,7 +104,9 @@ local function achar_bytes(b, pat)
     return r and num(r) or nil
 end
 
--- percorre a memória do jogo (só regiões privadas de leitura e escrita, onde ficam os dados)
+-- percorre a memória do jogo: regiões de leitura e escrita (dados do programa, heap e mapeadas)
+local TIPO = {[0x20000] = "priv", [0x40000] = "map", [0x1000000] = "img"}
+local GRAVAVEL = {[0x04] = true, [0x08] = true, [0x40] = true, [0x80] = true}
 local function regioes(fn)
     local mbi = ffi.new("MEMORY_BASIC_INFORMATION[1]")
     local tam_mbi = ffi.sizeof("MEMORY_BASIC_INFORMATION")
@@ -114,8 +116,8 @@ local function regioes(fn)
         local ini = num(mbi[0].BaseAddress)
         local tam = tonumber(mbi[0].RegionSize)
         if tam <= 0 then break end
-        if mbi[0].State == 0x1000 and mbi[0].Type == 0x20000 and (mbi[0].Protect == 0x04 or mbi[0].Protect == 0x40) then
-            fn(ini, tam)
+        if mbi[0].State == 0x1000 and GRAVAVEL[mbi[0].Protect] then
+            fn(ini, tam, TIPO[mbi[0].Type] or "?")
         end
         addr = ini + tam
         voltas = voltas + 1
@@ -145,18 +147,20 @@ local function plano_vivo(b, txt, saida)
         varreu = true
         local t0 = os.clock and os.clock() or 0
         local bf = num(b) + TAM
-        regioes(function(ini, tam)
+        local lidos = 0
+        regioes(function(ini, tam, tipo)
+            lidos = lidos + tam
             local p, fimr = ini - rmin, ini + tam - rmax
             while p < fimr and #achados < 16 do
                 local r = memory.search(anc, p, fimr + #anc)
                 if not r then break end
                 local a = num(r)
                 if a > fimr then break end
-                if not (a >= num(b) and a < bf) then table.insert(achados, {a = a, ini = ini, fim = ini + tam}) end
+                if not (a >= num(b) and a < bf) then table.insert(achados, {a = a, ini = ini, fim = ini + tam, tipo = tipo}) end
                 p = a + 1
             end
         end)
-        table.insert(saida, string.format("plano varredura %.1fs", (os.clock and os.clock() or 0) - t0))
+        table.insert(saida, string.format("plano varredura %.1fs %d MB", (os.clock and os.clock() or 0) - t0, lidos / 1048576))
     end
     local f = varreu and io.open(PASTA .. "plano_achados.bin", "wb") or nil
     local gravados = {}
@@ -166,7 +170,7 @@ local function plano_vivo(b, txt, saida)
             if memory.read(c.a + x.rel, #x.a) ~= x.a then ok = false end
         end
         local time = memory.unpack("u32", memory.read(c.a - 0x1E4, 4))
-        table.insert(saida, "plano " .. memory.hex(c.a) .. " time " .. time .. (ok and " ok" or " nao_bate"))
+        table.insert(saida, "plano " .. memory.hex(c.a) .. " " .. (c.tipo or "") .. " time " .. time .. (ok and " ok" or " nao_bate"))
         if f then
             local de = c.a - 0x300
             if de < c.ini then de = c.ini end

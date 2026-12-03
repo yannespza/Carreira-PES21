@@ -1953,7 +1953,8 @@ class App:
         plano = {'ancora': d_antes[o:o + escalacao.TAM].hex(),
                  'trechos': [[rel, a.hex(), b.hex()] for rel, a, b in trechos]}
         return self.vivo_lote(d_antes, motivo=motivo, plano=plano,
-                              trocas=[(d_antes[f:o + 0x40], d[f:o + 0x40])])    # cópia do save, trecho inteiro
+                              trocas=[(d_antes[o:o + 0x40], d[o:o + 0x40])])    # cópia do save (só a escalação:
+        # um trecho com formação + escalação juntas viraria, ele mesmo, um "plano" falso na memória do Lua)
 
     def vivo_conferir(self):
         """Manda o próximo lote da fila e lê a resposta do módulo (chamado a cada volta do relógio do app)."""

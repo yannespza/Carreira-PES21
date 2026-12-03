@@ -831,3 +831,10 @@ VERSÃO 4.17.3 · escalação e formação com o jogo aberto (tentativa 2)
 - Se o plano não for achado, o app avisa e tudo continua valendo ao recarregar a carreira. O módulo guarda o que
   achou em GOGOSZ\AppCarreira\plano_achados.bin para eu analisar.
 - Feche e abra o PES de novo para carregar o módulo novo.
+
+VERSÃO 4.17.4 · plano de jogo: procura em mais lugares da memória
+- No teste da 4.17.3 o módulo achou só uma cópia que o próprio app tinha criado (não a do jogo) e gravou nela.
+  Por isso nada mudou na tela. Corrigido: o app não cria mais essa cópia.
+- Módulo AppCarreiraJogo.lua 0.6: a procura agora inclui a área de dados do próprio programa do PES e as áreas
+  mapeadas, onde o plano de jogo de verdade deve estar. Pode travar um pouco mais (2 a 6 segundos) na 1ª vez.
+- Feche e abra o PES de novo para carregar o módulo novo.
