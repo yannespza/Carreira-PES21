@@ -938,6 +938,12 @@ function beep(){ if(!somOn)return; try{actx=actx||new (window.AudioContext||wind
   g.gain.exponentialRampToValueAtTime(.001,t+d+.35);o.connect(g).connect(actx.destination);o.start(t+d);o.stop(t+d+.4)})}catch(e){}}
 function toggleSom(){somOn=!somOn;try{localStorage.setItem('som',somOn?'1':'0')}catch(e){};$('somBtn').textContent=somOn?'🔔':'🔕';if(somOn)beep()}
 document.addEventListener('click',()=>{try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();actx.resume()}catch(e){}},{once:true});
+// 4.23: a tela é redesenhada a cada 3 s; se o conteúdo de um bloco não mudou, não refaz (fotos e animações não piscam
+// e o que você digita não some). Se algo de fora trocou os filhos do bloco, refaz normalmente.
+(()=>{const D=Object.getOwnPropertyDescriptor(Element.prototype,'innerHTML');
+  Object.defineProperty(Element.prototype,'innerHTML',{configurable:true,get(){return D.get.call(this)},
+    set(v){v=String(v);if(this.__ih===v&&this.childNodes.length===this.__ihN&&this.firstChild===this.__ihF)return;
+      D.set.call(this,v);this.__ih=v;this.__ihN=this.childNodes.length;this.__ihF=this.firstChild}})})();
 let S=null, tab='clube', ptab='of', fam='verde', cand=null, selMsg=null, lastRead='', kitStamp=Date.now();
 const $=id=>document.getElementById(id);
 // o save guarda em euro; o app mostra na moeda escolhida

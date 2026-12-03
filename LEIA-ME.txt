@@ -934,3 +934,13 @@ VERSÃO 4.22.0 · limpeza de uniformes listrados e patrocínios por região
   Avianca e Copa Airlines.
 - Para refazer o uniforme do seu clube com a limpeza nova: Uniformes > "Procurar de novo" e "Refazer a limpeza".
   Nada vai para o jogo sem você aprovar.
+
+VERSÃO 4.23.0 · auxiliar com os pés no chão e tela sem piscar
+- O relatório do auxiliar que sugeria Dembélé, Doué, Yamal e o Vinícius duas vezes (pelo Real e pela seleção) era de
+  uma versão antiga e ficou guardado; relatórios antigos assim são descartados sozinhos. Clique em "Varrer o mercado" de
+  novo para receber o relatório novo.
+- O auxiliar ficou mais exigente: jogador de seleção nunca aparece; livre com nível de Europa espera proposta de lá;
+  livre em fim de carreira (36+) não é cogitado; titular do clube dele e jogador de rival direto do mesmo país ficam
+  mais difíceis; "muito provável" só quando o negócio é realmente fácil.
+- A aba Mídia, as notícias, as redes e a foto do técnico não piscam mais a cada 3 segundos: a tela só redesenha o que
+  mudou (o que você está digitando também não some mais).

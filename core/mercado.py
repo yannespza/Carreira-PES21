@@ -58,6 +58,10 @@ def _m(state):
         m.setdefault(k, [])
     m.setdefault('caixa', {})          # time_id -> {'janela': chave, 'saldo': euros}
     m.setdefault('seq', 0)
+    # relatórios de versões antigas (antes da conta de orçamento, região e interesse do jogador) saem: traziam
+    # nomes fora de alcance (Dembélé, Yamal, jogador repetido pela seleção)
+    if any(not all('valor' in c for c in r.get('candidatos', [])) for r in m['relatorios']):
+        m['relatorios'] = [r for r in m['relatorios'] if all('valor' in c for c in r.get('candidatos', []))]
     return m
 
 
@@ -300,8 +304,15 @@ def viabilidade(j, ctx):
         return 0.0, f'pediria uns {_eur(sal)} por ano de salário, que a folha não comporta'
     if (j.get('dias_lesao') or 0) > 30:
         return 0.0, f"está lesionado no jogo ({j['dias_lesao']} dias para voltar)"
-    europa = tid is not None and local_do_time(ctx['mapa'], tid)[0] == 'Europa'
+    reg = local_do_time(ctx['mapa'], tid)[0] if tid is not None else None
+    if reg == 'Seleções':
+        return 0.0, 'é da seleção, não de um clube'
+    europa = reg == 'Europa'
     idade = j.get('idade') or 25
+    if tid is None and idade >= 36:
+        return 0.0, 'sem clube e em fim de carreira'
+    if tid is None and cgj >= ctx['meu_top'] + 4 and idade < 32:
+        return 0.0, 'livre, mas com nível para clube europeu: espera proposta de lá'
     if europa and cgj >= ctx['meu_top'] - 2 and idade < 31:
         return 0.0, 'joga na Europa e não voltaria agora'
     if europa and indice_clube(tid, ctx) >= 85 and cgj >= ctx['meu_forca'] and idade < 33:
@@ -309,13 +320,18 @@ def viabilidade(j, ctx):
     if cgj >= ctx['meu_top'] + 6:
         return 0.0, 'nível acima do elenco: não trocaria de patamar para vir'
     idx = indice_clube(tid, ctx) if tid is not None else None
-    p = 0.85 if tid is None else 0.5 + (meu_idx - idx) / 120
+    p = (0.85 if cgj < ctx['meu_top'] else 0.6) if tid is None else 0.5 + (meu_idx - idx) / 120
     if tid is not None:
         top = sorted(ctx['por_clube'].get(tid, []), reverse=True)[:3]
         if top and cgj >= top[-1]:
             p -= 0.2                       # peça importante do clube
+        elenco_dele = sorted(ctx['por_clube'].get(tid, []), reverse=True)
+        if len(elenco_dele) >= 11 and cgj >= elenco_dele[10]:
+            p -= 0.1                       # titular do clube dele
         if idx >= meu_idx + 20:
             p -= 0.25                      # clube bem maior: só vende se o jogador forçar
+        if idx >= 55 and local_do_time(ctx['mapa'], tid)[1] == local_do_time(ctx['mapa'], ctx['meu_tid'])[1]:
+            p -= 0.15                      # rival direto no mesmo país: não gosta de reforçar um concorrente
     if cgj >= ctx['meu_top'] + 3:
         p -= 0.15
     if custo > ctx['orc'] * 0.7:
@@ -330,7 +346,7 @@ def viabilidade(j, ctx):
         p += 0.1
     elif idade <= 21:
         p -= 0.1
-    p = round(max(0.0, min(0.9, p)), 2)
+    p = round(max(0.0, min(0.88, p)), 2)
     if p < 0.08:
         return 0.0, 'o clube dele não vende e ele não força a saída'
     return p, None
