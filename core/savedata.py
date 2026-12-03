@@ -543,6 +543,89 @@ def historico_transferencias(data: bytes):
     return out
 
 
+# ---------------------------------------------------------------- afastados e mensagens do jogo (02/12/2026)
+_AF_VAZIA = b'\xff\xff\x00\x00\x00\x00\x00\x00\xff\xff\x00\x00\xff\xff\x00\x00\x00\x00\x00\x00'
+_AF_FIM = b'\xff\xff\xff\xff\x02\x00\x00\x00' * 4
+MOTIVO_AFASTADO = {1: 'lesao', 4: 'suspensao'}
+
+
+def afastados(data: bytes):
+    """Lista de afastados do clube do usuário (10 vagas de 20 B, logo antes de 4 × 'ff ff ff ff 02 00 00 00'):
+    nº | id | data em que aconteceu | competição (17 Série A, 79 Série B...) | motivo (1 lesão, 4 expulsão).
+    Conferido com Ramón Sosa (lesão em 17/01/2027) e com 4 expulsões nas súmulas de outras carreiras."""
+    for m in re.finditer(re.escape(_AF_VAZIA), data):
+        for k in range(10):
+            ini = m.start() - 20 * k
+            # a lista termina exatamente onde começa a sequência ff ff ff ff 02 00 00 00 (que é longa)
+            if ini < 0 or data[ini + 200:ini + 232] != _AF_FIM or data[ini + 192:ini + 200] == _AF_FIM[:8]:
+                continue
+            out = []
+            for j in range(10):
+                v = data[ini + 20 * j:ini + 20 * j + 20]
+                if v == _AF_VAZIA:
+                    continue
+                _n, pid, dt_, comp, mot = struct.unpack('<5I', v)
+                if 0 < pid < 2_000_000 and _data_cod(dt_):
+                    out.append({'id': pid, 'data': _data_cod(dt_), 'competicao': comp & 0x3FF,
+                                'motivo': MOTIVO_AFASTADO.get(mot, f'codigo {mot}')})
+            return out
+    return []
+
+
+TIPO_MENSAGEM = {0x11: 'lesao', 0x1B: 'proposta', 0x5A: 'funcao', 0x21: 'saida', 0x23: 'chegada', 0x24: 'chegada'}
+
+
+def mensagens_jogo(data: bytes):
+    """Caixa de mensagens do Master League (registros de 80 B): +0 tipo | +4 data | +0x18 clube (proposta) |
+    +0x20 ff ff ff ff | +0x24 nº | +0x28 id do jogador | +0x44 código (lesão: diagnóstico) | +0x48 data de volta
+    (lesão). Tipos conferidos com as telas do jogo: 0x11 lesão (médico), 0x1B proposta de outro clube,
+    0x5A troca de função (assistente)."""
+    melhor = []
+    for c in (0, 2):
+        a = np.frombuffer(data, '<u4', (len(data) - c) // 4, c)
+        y, mes, dia = a & 0xFFFF, (a >> 16) & 0xFF, a >> 24
+        dt_ok = (y >= 2000) & (y <= 2060) & (mes >= 1) & (mes <= 12) & (dia >= 1) & (dia <= 31)
+        k = np.arange(len(a) - 20)
+        # +0x20 é ff ff ff ff nas mensagens de jogador e o código do técnico (f5 ff ff ff) nas do clube/técnico
+        v = dt_ok[k + 1] & (a[k + 8] >= 0xFFFFFFF0) & (a[k] < 0x1000) & (a[k + 10] < 2_000_000)
+        boas = set(np.nonzero(v)[0].tolist())
+        for ini in sorted(boas):
+            if ini - 20 in boas:
+                continue
+            fim = ini
+            while fim in boas:
+                fim += 20
+            if (fim - ini) // 20 > len(melhor):
+                melhor = [c + i * 4 for i in range(ini, fim, 20)]
+    out = []
+    for o in melhor:
+        w = struct.unpack_from('<20I', data, o)
+        if not w[10]:
+            continue
+        out.append({'tipo': TIPO_MENSAGEM.get(w[0], f'{w[0]:x}'), 'data': _data_cod(w[1]), 'clube': _clube_cod(w[6]),
+                    'id': w[10], 'codigo': w[17] & 0xFFFF, 'ate': _data_cod(w[18])})
+    return out
+
+
+def lesoes_jogo(data: bytes, hoje=None):
+    """Lesionados e suspensos do clube no jogo: junta a lista de afastados com a mensagem do médico
+    (data de volta). hoje = 'AAAA-MM-DD' para calcular os dias que faltam."""
+    msgs = mensagens_jogo(data)
+    out = []
+    for a in afastados(data):
+        x = dict(a)
+        if a['motivo'] == 'lesao':
+            m = [m for m in msgs if m['tipo'] == 'lesao' and m['id'] == a['id'] and (m['data'] or '') >= a['data']]
+            if m:
+                x['volta'] = m[-1]['ate']
+                x['diagnostico'] = m[-1]['codigo']
+        if x.get('volta') and hoje:
+            import datetime as _dt
+            x['dias'] = max(0, (_dt.date.fromisoformat(x['volta']) - _dt.date.fromisoformat(hoje)).days)
+        out.append(x)
+    return out
+
+
 TRAVA = None          # função(caminho) -> motivo para não gravar agora, ou None (o app define)
 
 

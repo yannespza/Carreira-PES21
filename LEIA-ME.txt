@@ -688,3 +688,12 @@ VERSÃO 4.12.0 · transferências e contratos lidos do save
   data de fim do contrato direto do save (sem precisar salvar os "Dados do time" no jogo).
 - Textos antigos com "Jogador 60168" (post da torcida, relatório da comissão, museu) passam a mostrar o nome.
 - A linha do registro "crédito aplicado no save: 0" agora diz o que foi gravado (ex.: gastos de viagem).
+
+VERSÃO 4.13.0 · lesões, suspensões e propostas lidas do jogo
+- Elenco > Departamento médico: novo quadro "Fora no jogo" com quem o próprio PES deixou lesionado ou suspenso,
+  com o dia em que aconteceu e, nas lesões, a data de volta e quantos dias faltam (a mesma conta do plano de jogo;
+  ex.: Ramón Sosa, entorse em 17/01, volta em 27/01). As lesões e afastamentos do app continuam no quadro de baixo.
+- Cartas do elenco: etiqueta "LESIONADO NO JOGO · volta dd/mm" ou "SUSPENSO NO JOGO".
+- Elenco > Transferências > Negociando: propostas de outros clubes pelos seus jogadores que chegaram nas mensagens
+  do jogo nos últimos 21 dias (ex.: River Plate pelo Gustavo Gómez). A resposta continua sendo no jogo.
+- Tudo isso é só leitura do save: o app não grava nada novo.

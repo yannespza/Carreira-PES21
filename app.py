@@ -1745,6 +1745,33 @@ class App:
             self.juniores = sorted(jr, key=lambda j: -(j['cgj'] or 0))
         except Exception:
             log(traceback.format_exc())
+        self._afastados_jogo(car, nomes)
+
+    def _afastados_jogo(self, car, nomes):
+        """Lesionados e suspensos do próprio jogo (lista de afastados + mensagem do médico) e propostas de outros
+        clubes que chegaram pela caixa de mensagens do jogo. Só leitura."""
+        try:
+            d = bytes(car.sf.data)
+            hoje = sim.d2s(car.date) if car.date else (self.state or {}).get('data')
+            af = {x['id']: x for x in savedata.lesoes_jogo(d, hoje)}
+            for j in self.elenco:
+                j.pop('afastado_jogo', None)
+                if j['id'] in af:
+                    j['afastado_jogo'] = af[j['id']]
+            no_elenco = {j['id']: j['nome'] for j in self.elenco}
+            limite = (sim.s2d(hoje) - dt.timedelta(days=21)) if hoje else None
+            props = []
+            for m in savedata.mensagens_jogo(d):
+                if m['tipo'] != 'proposta' or m['clube'] is None or m['id'] not in no_elenco or not m['data']:
+                    continue
+                if limite and sim.s2d(m['data']) < limite:
+                    continue
+                props.append({'id': m['id'], 'nome': no_elenco[m['id']], 'data': m['data'], 'clube': m['clube'],
+                              'clube_nome': self._nome_clube(m['clube'])})
+            self.propostas_jogo = props[::-1]
+        except Exception:
+            self.propostas_jogo = []
+            log(traceback.format_exc())
 
     def pool_mercado(self):
         """Jogadores de todos os clubes da carreira (e os sem clube) para o auxiliar técnico, lidos do save.
@@ -2080,6 +2107,7 @@ class App:
                               'clube_nome': self._nome_clube(n['de'] if n.get('para') == self.tid() else n['para'])}
                              for n in (g.get('negocios') or {}).values()
                              if n.get('etapa') in ('negociando', 'acertado') and n.get('visto') == st.get('data')],
+                'propostas_jogo': getattr(self, 'propostas_jogo', None) or [],
                 'prancheta': g.get('prancheta', {}),
                 'revisoes': g.get('revisoes', [])[-5:][::-1],
                 'rostos': tecnico.listar(os.path.join(DATA, 'tecnico')), 'cena': cena.disponiveis(DATA),
