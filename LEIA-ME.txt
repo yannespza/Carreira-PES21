@@ -1059,3 +1059,9 @@ VERSÃO 4.31.2 · módulo do jogo mais cuidadoso na abertura do PES
 - O módulo AppCarreiraJogo (0.14) não procura mais a carreira na memória enquanto o PES ainda está abrindo: espera
   cerca de 1 minuto e só usa a dica nova que o app manda para aquela sessão do jogo. Antes ele podia varrer a memória
   logo no começo, quando o jogo ainda está montando tudo.
+
+VERSÃO 4.32.0 · dois monitores: o PES não minimiza quando você clica no app
+- Aba Sistema > "Dois monitores": opção "Deixar o PES sem borda". Com o PES em modo Janela (Settings.exe), o app tira
+  a borda e a barra de título do jogo e estica a janela no monitor dele, igual à tela cheia. Assim dá para clicar no
+  app no outro monitor sem o jogo minimizar. O app refaz isso sozinho toda vez que o PES abrir.
+- A caixa mostra se o PES está em tela cheia de verdade (ele aparece minimizado) e o tamanho da janela e do monitor.

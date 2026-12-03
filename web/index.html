@@ -1042,6 +1042,19 @@ let CEL=null;
 const APK_URL='https://github.com/yannespza/Carreira-PES21/releases/download/android/CarreiraPES21.apk';
 async function celular(ativo,novo){if(!confirm(ativo?'Ligar o acesso pelo celular? O app reinicia. Na primeira vez o Windows pode perguntar se o Python pode usar a rede: marque "Redes privadas" e permita.':novo?'Gerar um link novo? O link antigo para de funcionar.':'Desligar o acesso pelo celular? O app reinicia.'))return;
   try{await api('/api/celular',{ativo,novo_codigo:!!novo});toast('Reiniciando o app…');setTimeout(()=>location.reload(),5000)}catch(x){}}
+function pesBox(){const J=(SIS||{}).janela_pes||{};if(!J.windows)return '';
+  const st=!J.aberto?['vermelho','PES fechado']:J.minimizado?['vermelho','PES minimizado: ele está em tela cheia']
+    :J.borda?['ambar','PES em janela com borda']:J.ocupa_monitor?['verde','PES sem borda, ocupando o monitor']:['ambar','PES em janela'];
+  return `<div class="box"><h3>Dois monitores <small>clicar no app sem o jogo minimizar</small></h3>
+   <div class="sislin"><span><i class="dot ${st[0]}"></i><b>${st[1]}</b>${J.aberto&&J.monitor?` <small>· janela ${esc(J.tamanho||'')} no monitor ${esc(J.monitor)}${J.principal?' (principal)':''}</small>`:''}</span>
+    <label style="display:flex;gap:6px;align-items:center;cursor:pointer"><input type="checkbox" ${J.ligado?'checked':''} onchange="pesSemBorda(this.checked)"> <b>Deixar o PES sem borda</b></label></div>
+   <p style="font-size:13px;color:var(--mut);margin:8px 0 0">Em "tela cheia" o Windows minimiza o PES quando você clica no outro monitor. Para não minimizar:
+   <b>1)</b> abra o <b>Settings.exe</b> do PES e troque a tela para <b>Janela</b>, com a resolução do monitor do jogo;
+   <b>2)</b> marque a opção acima. Sempre que o PES abrir, o app tira a borda e estica o jogo no monitor dele (fica igual à tela cheia).</p>
+   ${J.minimizado?`<p style="font-size:13px;margin:6px 0 0">⚠️ O PES minimizou quando você saiu dele: ainda está em tela cheia. Faça o passo 1.</p>`:''}
+   ${J.erro||(J.ultimo||{}).erro?`<p style="font-size:12px;color:var(--mut)">Erro: ${esc(J.erro||J.ultimo.erro)}</p>`:''}</div>`}
+async function pesSemBorda(at){try{const r=await api('/api/sistema/pes_sem_borda',{ativo:at});
+  toast(!at?'Desligado: o app não mexe mais na janela do PES.':r.feito?'Pronto: PES sem borda no monitor '+(r.monitor||'')+'.':r.motivo=='minimizado'?'O PES está em tela cheia. Troque para Janela no Settings.exe.':r.motivo=='PES fechado'?'Ligado. Quando o PES abrir, o app tira a borda.':'Ligado.');carregarSistema()}catch(x){}}
 function celBox(){const C=CEL;if(!C)return '';let qr='';
   if(C.url&&window.qrcode){try{const q=qrcode(0,'M');q.addData(C.url);q.make();qr=q.createSvgTag({cellSize:5,margin:2})}catch(e){}}
   return `<div class="box"><h3>Celular <small>acompanhe e decida pelo celular enquanto joga no PC</small></h3>
@@ -1075,6 +1088,7 @@ function rSistema(){const el=$('sisBox');if(!el||!SIS)return;const G=SIS.gravaca
    ${(V.hist||[]).length?`<div style="margin-top:8px">${V.hist.map(h=>`<div class="sislin"><span>${h.ok?'✅':'⚠️'} <b>${esc(h.motivo||'')}</b><br><small>${esc(h.hora||'')} · ${esc(h.ok?'valeu no jogo aberto':(h.detalhe||'recusado'))}</small></span></div>`).join('')}</div>`:''}
    </div>`})()}
 
+  ${pesBox()}
   ${celBox()}
   <div class="box"><h3>Gravação no save <small>${esc(G.slot||'')}</small></h3>
     <div class="sislin"><span><i class="dot ${G.cor}"></i><b>${esc(G.texto||'')}</b></span></div>

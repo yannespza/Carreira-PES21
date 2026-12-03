@@ -9,7 +9,7 @@ from core import campeonatos, escudos, jogadores
 from core import marketing, ingame, cena, imprensa, tecnico, estudio, savedata, kits, sim, mundo, times, gestao, numeros
 from core import rivais, vestiario, estrutura, diretoria, retro, tecnico_carreira, ranking, medico, aovivo, sumulas
 from core import assessor, dirigentes, diretor, presidente, escalacao, posicao, copia_remota, mercado
-from core import jogovivo, imprensa_jogadores
+from core import jogovivo, imprensa_jogadores, janela_pes
 from core import mundo_vivo, mecanicas, piloto
 from core import comissao, gestao_elenco, clube_eventos, premios, matchday, cidades, tribunal, dossie, fadiga, forca, bilheteria, museu, olheiros, financas_clubes, conselho
 from core.logos import LogoBank
@@ -963,7 +963,8 @@ class App:
         return {'memoria': jv, 'vivo': vivo, 'gravacao': self.estado_gravacao(), 'backups': self.backups_view(), 'slots': self.slots_view(),
                 'modulos': mods,
                 'briefing': self.briefing_texto(), 'aovivo': self.aovivo.estado(self.names),
-                'restauracoes': (self.state or {}).get('restauracoes', [])[-5:][::-1]}
+                'restauracoes': (self.state or {}).get('restauracoes', [])[-5:][::-1],
+                'janela_pes': {**janela_pes.estado(), 'ligado': bool(CFG.get('pes_sem_borda'))}}
 
     # ----- espaço de teste (Etapa 0, regra 2) -----
     def no_slot_teste(self, caminho=None):
@@ -4797,6 +4798,11 @@ class H(BaseHTTPRequestHandler):
                 if u.path == '/api/sistema/restaurar':
                     A.restaurar_backup(body.get('id'))
                     return self.send(200, {'ok': True})
+                if u.path == '/api/sistema/pes_sem_borda':
+                    CFG['pes_sem_borda'] = bool(body.get('ativo'))
+                    jsave(os.path.join(DATA, 'config.json'), CFG)
+                    r = janela_pes.tirar_borda() if CFG['pes_sem_borda'] else {'ok': True}
+                    return self.send(200, {**r, 'ligado': CFG['pes_sem_borda']})
                 if u.path == '/api/sistema/slot_teste':
                     A.criar_slot_teste(body.get('destino'))
                     return self.send(200, {'ok': True})
@@ -5062,6 +5068,7 @@ def main():
     threading.Thread(target=watcher, daemon=True).start()
     threading.Thread(target=logos_watcher, daemon=True).start()
     threading.Thread(target=copia_watcher, daemon=True).start()
+    threading.Thread(target=janela_pes.vigiar, args=(CFG, log), daemon=True).start()
     class Servidor(ThreadingHTTPServer):
         daemon_threads = True
 
