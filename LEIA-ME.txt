@@ -838,3 +838,12 @@ VERSÃO 4.17.4 · plano de jogo: procura em mais lugares da memória
 - Módulo AppCarreiraJogo.lua 0.6: a procura agora inclui a área de dados do próprio programa do PES e as áreas
   mapeadas, onde o plano de jogo de verdade deve estar. Pode travar um pouco mais (2 a 6 segundos) na 1ª vez.
 - Feche e abra o PES de novo para carregar o módulo novo.
+
+VERSÃO 4.17.5 · formação com o jogo aberto (tentativa 3)
+- Seu teste da 4.17.4 confirmou: lesionado sai e o substituto entra com o jogo aberto (Pacheco → Larson).
+- A formação não mudou: o app achou o plano de jogo e trocou a escalação, mas a formação que a tela mostra fica
+  guardada em outro lugar.
+- Módulo AppCarreiraJogo.lua 0.7: quando a formação muda, ele procura a tática antiga em toda a memória do jogo e
+  troca a formação em todos os lugares onde ela aparece inteira. O que achar e não trocar fica anotado em
+  GOGOSZ\AppCarreira\formacao_achados.bin para eu analisar.
+- Feche e abra o PES de novo para carregar o módulo novo.

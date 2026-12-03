@@ -1952,6 +1952,8 @@ class App:
             trechos.append((escalacao.OFF_BOLA, d_antes[b0:b0 + 10], d[b0:b0 + 10]))
         plano = {'ancora': d_antes[o:o + escalacao.TAM].hex(),
                  'trechos': [[rel, a.hex(), b.hex()] for rel, a, b in trechos]}
+        if d_antes[f:f + 33] != d[f:f + 33] and self.vivo_estado().get('formacao'):
+            plano['formacao'] = [d_antes[f:f + 99].hex(), d[f:f + 33].hex()]
         return self.vivo_lote(d_antes, motivo=motivo, plano=plano,
                               trocas=[(d_antes[o:o + 0x40], d[o:o + 0x40])])    # cópia do save (só a escalação:
         # um trecho com formação + escalação juntas viraria, ele mesmo, um "plano" falso na memória do Lua)
@@ -1979,7 +1981,10 @@ class App:
         if r.get('atendido') != lote['pid']:
             return
         linhas = r.get('linhas') or []
-        if 'plano procurando' in linhas and not any(x.startswith('plano gravados') for x in linhas):
+        if 'plano procurando' in linhas and not any(x.startswith('plano gravados') or x.startswith('formacao gravadas')
+                                                    for x in linhas[linhas.index('plano procurando'):]) \
+                or ((lote.get('plano') or {}).get('formacao') and not any(x.startswith('formacao gravadas') for x in linhas)
+                    and 'plano procurando' in linhas):
             lote.setdefault('esperando_plano', time.time())
             if time.time() - lote['esperando_plano'] < 40:
                 return                        # o módulo ainda está procurando o plano de jogo na memória
@@ -1994,6 +1999,9 @@ class App:
             self.status['aviso'] = (f"{lote['motivo'][:1].upper()}{lote['motivo'][1:]}: já valeu no jogo aberto. "
                                     'Pode seguir jogando e salvar normalmente; não precisa recarregar a carreira.')
             pl = [x for x in r.get('linhas') or [] if x.startswith('plano gravados')]
+            fo = [x for x in r.get('linhas') or [] if x.startswith('formacao gravadas')]
+            if fo and fo[0].startswith('formacao gravadas 0/'):
+                self.status['aviso'] += ' A formação não foi achada no jogo aberto: ela vale ao recarregar a carreira.'
             if lote.get('plano') and (not pl or pl[0].startswith('plano gravados 0/')):
                 self.status['aviso'] += (' O plano de jogo da tela do PES não foi achado na memória: a escalação vale '
                                          'ao recarregar a carreira.')

@@ -22,7 +22,7 @@ LUA = r'''-- AppCarreiraJogo.lua (App de Carreira PES 21): leva ao jogo ABERTO o
 -- quando o jogo lê o orçamento (menu de Negociações, uma vez por sessão).
 -- Jogadores: registro de 0x17C B na memória (Cheat Table do xAranaktu); acha pelo par "nº de registro + id";
 -- seta em id+0x117 (bits 0-2), dias de lesão em id+0x118.
-local m = { version = "0.6" }
+local m = { version = "0.7" }
 local HOOK = "\x8B\x87\xF4\xCB\x6E\x01\x89\x45\xC4\x48\x8D\x55\xC4\x48\x8D\x4D\xD0"
 local TAM = __TAM__
 local ORC, ORC2 = 0x16ECBF4, 0x16ECC04
@@ -188,6 +188,45 @@ local function plano_vivo(b, txt, saida)
     table.insert(saida, "plano gravados " .. #gravados .. "/" .. #achados)
 end
 
+-- formação: procura em toda a memória a tática antiga (3 formações de 33 B seguidas = 99 B) e troca a 1ª.
+-- Achados que só batem nos 33 B ficam anotados (formacao_achados.bin) para pesquisa, sem gravar.
+local function formacao_viva(txt, saida)
+    local velho_hex, novo_hex = txt:match("\nf (%x+) (%x+)")
+    if not velho_hex then return end
+    local velho, novo = de_hex(velho_hex), de_hex(novo_hex)
+    local curto = velho:sub(1, #novo)
+    local meu = num(ffi.cast("const char*", velho))
+    local achados, t0 = {}, os.clock and os.clock() or 0
+    regioes(function(ini, tam, tipo)
+        local p, fimr = ini, ini + tam - #velho
+        while p < fimr and #achados < 40 do
+            local r = memory.search(curto, p, fimr + #curto)
+            if not r then break end
+            local a = num(r)
+            if a > fimr then break end
+            if a ~= meu then table.insert(achados, {a = a, ini = ini, fim = ini + tam, tipo = tipo}) end
+            p = a + 1
+        end
+    end)
+    table.insert(saida, string.format("formacao varredura %.1fs", (os.clock and os.clock() or 0) - t0))
+    local f = io.open(PASTA .. "formacao_achados.bin", "wb")
+    local n = 0
+    for _, c in ipairs(achados) do
+        local ok = memory.read(c.a, #velho) == velho
+        table.insert(saida, "formacao " .. memory.hex(c.a) .. " " .. c.tipo .. (ok and " ok" or " so_33"))
+        if f then
+            local de = c.a - 0x300
+            if de < c.ini then de = c.ini end
+            local ate = de + 0x600
+            if ate > c.fim then ate = c.fim end
+            f:write(memory.pack("u64", c.a) .. memory.pack("u64", de) .. memory.pack("u32", ate - de) .. memory.read(de, ate - de))
+        end
+        if ok then memory.write(c.a, novo); n = n + 1 end
+    end
+    if f then f:close() end
+    table.insert(saida, "formacao gravadas " .. n .. "/" .. #achados)
+end
+
 local function aplicar(b, txt)
     local pedido = txt:match("id=(%d+)")
     if not pedido or pedido == ultimo_aplicar then return end
@@ -269,12 +308,13 @@ local function aplicar(b, txt)
         table.insert(saida, "dinheiro " .. orc .. " " .. (orc + delta))
     end
     situacao = "aplicado no jogo aberto"
-    local tem_plano = txt:match("\ne %x") ~= nil
+    local tem_plano = txt:match("\ne %x") ~= nil or txt:match("\nf %x") ~= nil
     if tem_plano then table.insert(saida, "plano procurando") end
     fim("ok")
     -- plano de jogo por último: a varredura da memória é a parte mais arriscada (se der erro, o resto já valeu)
     if tem_plano then
         plano_vivo(b, txt, saida)
+        formacao_viva(txt, saida)
         escrever("aplicado_jogo.txt", table.concat(saida, "\n") .. "\n")
     end
 end
@@ -407,11 +447,13 @@ def estado(pasta_jogo):
     out['aberto'] = idade < VIVO_MAX_IDADE and out.get('versao', '0') >= '0.3'
     out['trocas'] = out.get('versao', '0') >= '0.4'
     out['plano'] = out.get('versao', '0') >= '0.5'
+    out['formacao'] = out.get('versao', '0') >= '0.7'
     out['pronto'] = out['aberto'] and bool(out.get('base'))
     return out
 
 
 def pedir_aplicar(pasta_jogo, sessao, conferir, setas=None, dias=None, dinheiro=0, orc_antes=None, trocas=None, plano=None):
+    plano = dict(plano or {})
     """Pede ao módulo para mexer na memória do jogo aberto.
     conferir: [(nreg, id, seta, dias)] do save ANTES da mudança (o módulo confere se é a mesma carreira).
     setas {(nreg, id): 0..4}; dias {(nreg, id): dias}; dinheiro em unidades de €100 (soma no orçamento)."""
@@ -426,9 +468,11 @@ def pedir_aplicar(pasta_jogo, sessao, conferir, setas=None, dias=None, dinheiro=
     ln += [f's {n} {i} {int(v)}' for (n, i), v in (setas or {}).items()]
     ln += [f'd {n} {i} {max(0, min(255, int(v)))}' for (n, i), v in (dias or {}).items()]
     ln += [f'b {a} {d}' for a, d in (trocas or [])]     # trechos em hexadecimal: acha o antes e grava o depois
-    if plano:              # plano de jogo vivo: âncora (escalação antiga) + trechos relativos a ela
+    if plano.get('ancora'):   # plano de jogo vivo: âncora (escalação antiga) + trechos relativos a ela
         ln.append(f"e {plano['ancora']}")
         ln += [f'r {rel} {a} {d}' for rel, a, d in plano['trechos']]
+    if plano.get('formacao'):  # tática antiga (99 B) e formação nova (33 B), procuradas na memória inteira
+        ln.append(f"f {plano['formacao'][0]} {plano['formacao'][1]}")
     p = pasta(pasta_jogo)
     os.makedirs(p, exist_ok=True)
     tmp = os.path.join(p, 'aplicar_jogo.tmp')
