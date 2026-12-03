@@ -1,5 +1,5 @@
 """App de Carreira – Patrocínios (PES 2021 · GOGOSZ). Servidor local + motor de simulação."""
-import os, sys, json, time, threading, glob, re, io, shutil, subprocess, traceback, webbrowser, random, datetime as dt
+import os, sys, json, struct, time, threading, glob, re, io, shutil, subprocess, traceback, webbrowser, random, datetime as dt
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs, unquote
 
@@ -846,7 +846,9 @@ class App:
         except OSError:
             pass
         jv = jogovivo.situacao(CFG.get('pasta_jogo', '')) if CFG.get('pasta_jogo') else {}
-        return {'memoria': jv, 'gravacao': self.estado_gravacao(), 'backups': self.backups_view(), 'slots': self.slots_view(),
+        vivo = {**self.vivo_estado(), 'fila': len((self.state or {}).get('vivo_fila') or []),
+                'hist': ((self.state or {}).get('vivo_hist') or [])[-6:][::-1]}
+        return {'memoria': jv, 'vivo': vivo, 'gravacao': self.estado_gravacao(), 'backups': self.backups_view(), 'slots': self.slots_view(),
                 'modulos': mods,
                 'briefing': self.briefing_texto(), 'aovivo': self.aovivo.estado(self.names),
                 'restauracoes': (self.state or {}).get('restauracoes', [])[-5:][::-1]}
@@ -962,6 +964,13 @@ class App:
             self.kits_conferir()
         except Exception:
             log(traceback.format_exc())
+        if (self.state or {}).get('vivo_fila'):
+            try:
+                with LOCK:
+                    self.vivo_conferir()
+                    self.persist()
+            except Exception:
+                log(traceback.format_exc())
         path = self.find_save()
         if not path:
             self.status['erro'] = 'Não encontrei o save do Master League. Confira a pasta de saves.'
@@ -1718,14 +1727,18 @@ class App:
         desfazer = savedata.preparar_lesao(car.sf.data, ev['jogador_id'], cont['nreg'], dia, ev['volta'], comp,
                                            codigo=medico.codigo_jogo(ev))
         try:
-            hoje_jogo = sim.d2s(car.date) if car.date else hoje
-            dias = max(1, (sim.s2d(ev['volta']) - sim.s2d(hoje_jogo)).days)
+            dias = self._dias_lesao(car, ev, hoje)
             desfazer += savedata.preparar_dias_lesao(car.sf.data, ev['jogador_id'], dias, self.tid(), cont['nreg'])
         except Exception:
             for o, b in reversed(desfazer):
                 car.sf.data[o:o + len(b)] = b
             raise
         return desfazer
+
+    @staticmethod
+    def _dias_lesao(car, ev, hoje):
+        hoje_jogo = sim.d2s(car.date) if car.date else hoje
+        return max(1, (sim.s2d(ev['volta']) - sim.s2d(hoje_jogo)).days)
 
     def lesao_no_jogo(self, ev_id):
         """Leva uma lesão do departamento médico do app para o jogo (botão do DM)."""
@@ -1746,6 +1759,7 @@ class App:
         if os.path.getmtime(car.path) != car.mtime:
             raise ValueError('O jogo salvou de novo. Espere o app ler o save e tente outra vez.')
         ids = [j['id'] for j in self.elenco or []]
+        d_antes = bytes(car.sf.data)
         desfazer = self._preparar_lesao(car, ev, ids, hoje)
         try:
             car.write(os.path.join(DATA, 'backups_save'), log, f"lesão no jogo: {ev['jogador']}")
@@ -1760,6 +1774,7 @@ class App:
         self.status['aviso'] = (f"{ev['jogador']} foi afastado no jogo até {sim.s2d(ev['volta']).strftime('%d/%m/%Y')}. "
                                 'Volte ao menu do PES e carregue a carreira: ele deve aparecer lesionado no plano de jogo '
                                 'e chega uma mensagem do médico.')
+        self.vivo_lote(d_antes, dias={ev['jogador_id']: self._dias_lesao(car, ev, hoje)}, motivo=f"lesão de {ev['jogador']}")
 
     def teste_codigos_lesao(self, jid, de=0, ate=15):
         """Espaço de teste: manda mensagens do médico com os códigos de..ate para descobrir o nome de cada lesão."""
@@ -1812,6 +1827,7 @@ class App:
                 a['jogo'] = True
             return
         desfazer, feitas = [], []
+        d_antes = bytes(car.sf.data)
         try:
             for ev in lesoes:
                 ev['no_jogo_tent'] = (ev.get('no_jogo_tent') or 0) + 1
@@ -1856,6 +1872,77 @@ class App:
         self.status['aviso'] = ('Levei ao jogo: ' + '; '.join(partes) + '. No PES, volte ao menu e carregue a carreira '
                                 'para valer (não salve antes de recarregar).')
         self.state['aviso_recarregar'] = True
+        if self.vivo_lote(d_antes, setas_novas, {e['jogador_id']: self._dias_lesao(car, e, hoje) for e in feitas},
+                          motivo='; '.join(partes)):
+            self.status['aviso'] = 'Levando ao jogo aberto: ' + '; '.join(partes) + '.'
+
+
+    # ----- jogo aberto: o módulo AppCarreiraJogo.lua aplica na memória (sem recarregar a carreira) -----
+    def vivo_estado(self):
+        if not CFG.get('pasta_jogo') or not CFG.get('jogo_vivo', True):
+            return {'aberto': False, 'pronto': False}
+        return jogovivo.estado(CFG['pasta_jogo'])
+
+    def vivo_lote(self, d_antes, setas=None, dias=None, dinheiro=0, motivo=''):
+        """Põe na fila para o jogo aberto a mesma mudança que acabou de ir para o save. d_antes = save ANTES dela
+        (o módulo confere se a carreira aberta é essa). setas/dias: {id: valor}; dinheiro em euros.
+        Mudança no save + na memória vale uma vez só: se recarregar, vem do save; se salvar no jogo, vem da memória."""
+        e = self.vivo_estado()
+        if not e.get('pronto') or not (setas or dias or dinheiro):
+            return False
+        ids = [j['id'] for j in self.elenco or []]
+        cont = savedata.contratos_clube(d_antes, ids)
+        sj = savedata.setas_jogo(d_antes, ids, self.tid())
+        dj = savedata.dias_lesao_jogo(d_antes, ids, self.tid())
+        conf = [[cont[p]['nreg'], p, sj[p], dj.get(p) or 0] for p in ids if p in cont and p in sj]
+        fin = savedata.find_finance_block(d_antes)
+        orc = struct.unpack_from('<i', d_antes, fin)[0] if fin is not None else None
+        nr = lambda m: [[cont[p]['nreg'], p, v] for p, v in (m or {}).items() if p in cont]
+        lote = {'sessao': e.get('sessao'), 'conf': conf, 'orc_antes': orc, 'setas': nr(setas), 'dias': nr(dias),
+                'dinheiro': int(round((dinheiro or 0) / savedata.UNIT)), 'motivo': motivo, 'criado': time.time()}
+        self.state.setdefault('vivo_fila', []).append(lote)
+        self.vivo_conferir()
+        return True
+
+    def vivo_conferir(self):
+        """Manda o próximo lote da fila e lê a resposta do módulo (chamado a cada volta do relógio do app)."""
+        st = self.state or {}
+        fila = st.get('vivo_fila') or []
+        if not fila:
+            return
+        e = self.vivo_estado()
+        lote = fila[0]
+        if not e.get('aberto') or e.get('sessao') != lote['sessao'] or time.time() - lote['criado'] > 180:
+            log('jogo aberto: fila descartada (jogo fechado ou reaberto); vale ao recarregar a carreira')
+            st['vivo_fila'] = []
+            return
+        pasta = CFG['pasta_jogo']
+        if not lote.get('pid'):
+            lote['pid'] = jogovivo.pedir_aplicar(
+                pasta, lote['sessao'], lote['conf'], {(n, p): v for n, p, v in lote['setas']},
+                {(n, p): v for n, p, v in lote['dias']}, lote['dinheiro'], lote['orc_antes'])
+            return
+        r = jogovivo.resultado(pasta)
+        if r.get('atendido') != lote['pid']:
+            return
+        fila.pop(0)
+        ok = r.get('resultado') == 'ok'
+        reg = st.setdefault('vivo_hist', [])
+        reg.append({'data': st.get('data'), 'hora': time.strftime('%d/%m %H:%M'), 'motivo': lote['motivo'], 'ok': ok,
+                    'detalhe': r.get('motivo') or ', '.join(r.get('linhas') or []), 'conferidos': r.get('conferidos')})
+        st['vivo_hist'] = reg[-40:]
+        if ok:
+            log('jogo aberto: aplicado na memória:', lote['motivo'], r.get('linhas'))
+            self.status['aviso'] = (f"{lote['motivo'][:1].upper()}{lote['motivo'][1:]}: já valeu no jogo aberto. "
+                                    'Pode seguir jogando e salvar normalmente; não precisa recarregar a carreira.')
+            if not lote['dias']:
+                st['aviso_recarregar'] = False
+        else:
+            log('jogo aberto: recusado:', r.get('motivo'))
+            self.status['aviso'] = (f"Não deu para aplicar no jogo aberto ({r.get('motivo')}). Está no save: volte ao "
+                                    'menu do PES e carregue a carreira, sem salvar antes.')
+        if fila:
+            self.vivo_conferir()
 
     def formacoes_catalogo(self):
         """Todas as formações dos times do patch (lidas do EDIT), em cache até o EDIT mudar."""
@@ -2466,6 +2553,7 @@ class App:
         if (not pend and not multas and not zerar and not definir and not debs and not ener) or self.career is None or self.career.fin_off is None:
             return
         car = self.career
+        d_antes = bytes(car.sf.data)
         total = 0; total_multa = 0
         orc_antes = car.money().get('orc_transf', 0)
         if definir and orc_antes == oi['valor']:
@@ -2585,6 +2673,10 @@ class App:
                                 'para o valor aparecer. Não salve antes de recarregar.')
         self.state['aviso_recarregar'] = True
         log('dinheiro gravado no save:', '; '.join(partes), '| backup', bk)
+        delta = money.get('orc_transf', 0) - orc_antes
+        if delta and self.vivo_lote(d_antes, dinheiro=delta, motivo='dinheiro do clube'):
+            self.status['aviso'] = ' e '.join(partes) + '. Levando também ao jogo aberto.'
+
 
     # ----- uniformes -----
     def contratos_visiveis(self):

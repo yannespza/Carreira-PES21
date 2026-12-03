@@ -74,7 +74,8 @@ Não reescreva a parte binária (`pescrypt.py`, `savedata.Career.write`, `escala
   2ª, escanteio esq., dir., pênalti, 3 que sobem, capitão em +0x31; valores = vaga no elenco, 0xFF vazio).
 - Painel pré-jogo: `App.briefing_texto/briefing_gravar` → `<pasta_jogo>\GOGOSZ\AppCarreira\briefing.txt` (texto UTF-8);
   `AppCarreiraAoVivo.lua` 1.5 mostra no `overlay_on`. Aba Sistema: `GET /api/sistema` (`App.sistema_view`).
-- Ainda NÃO feito (depende de achar no save/memória): efetivar transferências/empréstimos/renovações, escrever na RAM.
+- Jogo aberto (4.17.0, `core/jogovivo.py`, módulo `AppCarreiraJogo.lua` 0.3): base = RDI guardado pelo desvio do orçamento (menu Negociações). Orçamento em base+0x16ECBF4 (e +0x10). Jogador: registro de 0x17C na memória, acha pelo PRIMEIRO par `u32 nreg | u32 id` no bloco (nreg de `contratos_clube`); seta em id+0x117 bits 0-2, dias de lesão id+0x118 (33/33 conferidos). App: `vivo_lote(d_antes, setas, dias, dinheiro)` depois de gravar o save → fila `state['vivo_fila']` → `aplicar_jogo.txt` (id, sessao, orc_antes, linhas `c/s/d nreg id valor`) → resposta `aplicado_jogo.txt`; sinal `jogo_vivo.txt` (versao, sessao, hora_unix, base). O módulo recusa se <70% das setas/dias batem e o orçamento difere. Caixa de mensagens e lista de afastados NÃO foram achadas na memória.
+- Ainda NÃO feito: efetivar transferências/empréstimos/renovações.
 - Versão: cada publicação vai direto para o PC do usuário; marque etapas concluídas com `git tag`.
 
 ## Lua do Sider do patch (conferido no debug_log.txt do jogo)

@@ -973,10 +973,17 @@ function rSistema(){const el=$('sisBox');if(!el||!SIS)return;const G=SIS.gravaca
   const dm=s=>s?s.slice(8,10)+'/'+s.slice(5,7)+'/'+s.slice(0,4):'—';
   const atual=(T.espacos||[]).find(x=>x.atual)||{};
   const livresOpc=(T.espacos||[]).filter(x=>!x.atual).map(x=>`<option value="${x.arquivo}">Espaço ${x.espaco}${x.existe?` · ${esc(x.nome||'')} ${esc(x.clube||'')} ${x.data?dm(x.data):''} (vai ser substituído)`:' · vazio'}</option>`).join('');
-  el.innerHTML=`${(()=>{const J=SIS.memoria||{};return `<div class="box"><h3>Jogo aberto · pesquisa da memória <small>para aplicar sem recarregar a carreira</small></h3>
-   <p style="font-size:13px">Passo 1: no PES, entre no Master League e abra o menu de <b>Negociações</b> uma vez. Passo 2: clique abaixo. O módulo do app copia a memória do Master League em uns segundos (arquivo de ~24 MB na pasta GOGOSZ\\AppCarreira do jogo) para eu estudar.</p>
-   <button onclick="pedirMemoria()">Copiar memória do jogo</button>
-   <p style="font-size:12px;color:var(--mut);margin-top:6px">${J.pedido?'Pedido enviado: esperando o jogo. ':''}${J.situacao?esc(J.situacao)+'. ':''}${J.hora?'Última cópia: '+esc(J.hora)+(J.tamanho?' ('+(J.tamanho/1048576).toFixed(1)+' MB)':''):'Nenhuma cópia ainda.'}</p></div>`})()}
+  el.innerHTML=`${(()=>{const J=SIS.memoria||{},V=SIS.vivo||{};
+   const est=!V.aberto?['vermelho','PES fechado (ou sem o módulo novo)','Com o PES fechado, o que o app decide vai para o save e vale quando você carregar a carreira.']
+     :!V.pronto?['ambar','PES aberto · falta abrir Negociações','No Master League, abra o menu de <b>Negociações</b> uma vez. Depois disso, moral (setas), dinheiro e dias de lesão entram no jogo na hora, sem recarregar.']
+     :['verde','PES aberto · aplicando na hora','Moral (setas), dinheiro e dias de lesão entram no jogo aberto em poucos segundos. Pode salvar normalmente no PES.'];
+   return `<div class="box"><h3>Jogo aberto <small>aplicar sem recarregar a carreira</small></h3>
+   <div class="sislin"><span><i class="dot ${est[0]}"></i><b>${est[1]}</b></span>${V.fila?`<small>${V.fila} na fila</small>`:''}</div>
+   <p style="font-size:13px;color:var(--mut);margin-top:8px">${est[2]}</p>
+   ${(V.hist||[]).length?`<div style="margin-top:8px">${V.hist.map(h=>`<div class="sislin"><span>${h.ok?'✅':'⚠️'} <b>${esc(h.motivo||'')}</b><br><small>${esc(h.hora||'')} · ${esc(h.ok?'valeu no jogo aberto':(h.detalhe||'recusado'))}</small></span></div>`).join('')}</div>`:''}
+   <details style="margin-top:8px"><summary style="font-size:12px;color:var(--mut);cursor:pointer">Pesquisa (cópia da memória)</summary>
+   <button onclick="pedirMemoria()" style="margin-top:6px">Copiar memória do jogo</button>
+   <p style="font-size:12px;color:var(--mut);margin-top:6px">${J.pedido?'Pedido enviado: esperando o jogo. ':''}${J.hora?'Última cópia: '+esc(J.hora)+(J.tamanho?' ('+(J.tamanho/1048576).toFixed(1)+' MB)':''):'Nenhuma cópia ainda.'}</p></details></div>`})()}
 
   <div class="box"><h3>Gravação no save <small>${esc(G.slot||'')}</small></h3>
     <div class="sislin"><span><i class="dot ${G.cor}"></i><b>${esc(G.texto||'')}</b></span></div>

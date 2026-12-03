@@ -789,3 +789,16 @@ VERSÃO 4.16.1 · nome certo da lesão no jogo
 VERSÃO 4.16.2 · cópia da memória corrigida
 - O módulo AppCarreiraJogo.lua achou o Master League na memória, mas travava na hora de copiar (o Lua do jogo não
   tem o comando de apagar arquivo). Corrigido. Feche e abra o PES de novo para carregar o módulo novo.
+
+VERSÃO 4.17.0 · moral, dinheiro e dias de lesão com o jogo aberto
+- Com a cópia da memória achei a ficha de cada jogador do seu elenco com o jogo rodando (33 de 33 conferidos):
+  seta de condição e dias de lesão. O dinheiro de transferências também.
+- O módulo AppCarreiraJogo.lua (versão 0.3) agora muda esses valores direto no jogo aberto. Funciona assim:
+  o app grava no save como antes E manda o mesmo para o jogo. Se você salvar no PES, vai junto; se recarregar a
+  carreira, vem do save. Vale uma vez só, nunca em dobro.
+- Antes de mexer, o módulo confere se a carreira aberta no PES é a mesma do save (setas e dinheiro). Se não for
+  (outra carreira, ou o jogo andou dias sem salvar), ele não mexe e o app avisa para recarregar.
+- Precisa abrir o menu de Negociações do Master League uma vez a cada vez que abrir o PES.
+- Aba Sistema > "Jogo aberto": mostra se está pronto e o que já valeu no jogo. A cópia da memória ficou guardada
+  em "Pesquisa".
+- Feche e abra o PES de novo para carregar o módulo novo.
