@@ -116,12 +116,15 @@ class Times:
                 self.salvar(t)
             if t.get('legado') and t.get('id') == 137:
                 self._goleiro_palmeiras(t)
-                # trás da manga direita fora do painel da manga (saía dobrada no jogo): mesma altura da esquerda
+                # trás das mangas: dentro do painel da manga e girado para ler de quem olha por trás (03/12/2026)
                 lug = ((t.get('slots') or {}).get('mangas') or {}).get('lugares') or []
                 mudou = False
                 for i, l in enumerate(lug):
-                    if list(l[:2]) == [651, 780]:
-                        lug[i] = [651, 890] + list(l[2:])
+                    if list(l[:2]) in ([651, 780], [651, 890]) and l[4] == 0:
+                        lug[i] = list(kits.MANGA_TRAS_DIR)
+                        mudou = True
+                    elif list(l[:2]) == [1394, 890] and l[4] == 0:
+                        lug[i] = list(kits.MANGA_TRAS_ESQ)
                         mudou = True
                 if mudou:
                     self.salvar(t)

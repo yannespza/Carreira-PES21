@@ -724,3 +724,11 @@ VERSÃO 4.14.2 · lesão no jogo: segunda tentativa (em teste) e "Fora no jogo" 
   O app agora confere a data de volta e a mensagem de "recuperado" do jogo.
 - A marca "Afastado também no jogo" do Departamento médico só aparece se o save ainda tiver a lesão.
 - Continua só no ESPAÇO DE TESTE até você conferir no PES e apertar "Funcionou no jogo".
+
+VERSÃO 4.14.3 · logos de trás das mangas em pé e lesão de teste
+- Uniformes: o logo da parte de trás das duas mangas agora fica em pé, para ler de quem olha o jogador por trás
+  (antes saía deitado, correndo ao longo do braço). O da frente da manga não mudou. Ao abrir, o app regrava sozinho
+  os uniformes.
+- Departamento médico, só no ESPAÇO DE TESTE: "Lesão de teste" cria uma lesão para o jogador escolhido (de 1 a 60
+  dias). Depois é só usar "Aplicar no jogo" nela e conferir no PES. Antes dava para testar só quando o treino ou
+  um jogo sorteava uma lesão.

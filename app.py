@@ -1643,6 +1643,27 @@ class App:
                 x['no_jogo'] = {**x['no_jogo'], 'volta': a['volta']} if a.get('motivo') == 'lesao' and a.get('volta') else None
         return v
 
+    def lesao_teste(self, jid, dias):
+        """Só no espaço de teste: cria uma lesão no departamento médico do app para testar o 'Aplicar no jogo'
+        (as lesões normais dependem do sorteio do treino e dos jogos)."""
+        if not self.no_slot_teste():
+            raise ValueError('A lesão de teste só existe no espaço de teste (aba Sistema).')
+        st = self.state or {}
+        hoje = st.get('data')
+        j = next((x for x in self.elenco or [] if x['id'] == int(jid)), None)
+        if not j or not hoje:
+            raise ValueError('Escolha um jogador do elenco.')
+        dias = max(1, min(60, int(dias or 7)))
+        g = st.setdefault('gestao', {})
+        evs = g.setdefault('eventos', [])
+        if any(e.get('jogador_id') == j['id'] and e.get('volta', '') > hoje for e in evs):
+            raise ValueError(f"{j['nome']} já está no departamento médico.")
+        volta = sim.d2s(sim.s2d(hoje) + dt.timedelta(days=dias))
+        evs.append({'id': gestao.novo_id(evs, 'ev'), 'data': hoje, 'jogador_id': j['id'], 'jogador': j['nome'],
+                    'tipo': 'lesao', 'origem': 'teste', 'titulo': 'Entorse de tornozelo (teste)',
+                    'texto': f"Lesão de teste criada no espaço de teste. Volta prevista: {sim.s2d(volta).strftime('%d/%m/%Y')}.",
+                    'volta': volta, 'dias': dias})
+
     def lesao_no_jogo(self, ev_id):
         """Leva uma lesão do departamento médico do app para o jogo: lista de afastados + mensagem do médico com a
         data de volta (o PES conta os dias por ela). Gravação nova: só no espaço de teste até confirmar."""
@@ -3399,6 +3420,11 @@ class H(BaseHTTPRequestHandler):
                 if u.path == '/api/dm/no_jogo':
                     with LOCK:
                         A.lesao_no_jogo(body.get('id'))
+                        A.persist()
+                    return self.send(200, {'ok': True})
+                if u.path == '/api/dm/lesao_teste':
+                    with LOCK:
+                        A.lesao_teste(body.get('jogador'), body.get('dias'))
                         A.persist()
                     return self.send(200, {'ok': True})
                 if u.path == '/api/dm/cancelar':
