@@ -22,7 +22,7 @@ LUA = r'''-- AppCarreiraJogo.lua (App de Carreira PES 21): leva ao jogo ABERTO o
 -- quando o jogo lê o orçamento (menu de Negociações, uma vez por sessão).
 -- Jogadores: registro de 0x17C B na memória (Cheat Table do xAranaktu); acha pelo par "nº de registro + id";
 -- seta em id+0x117 (bits 0-2), dias de lesão em id+0x118.
-local m = { version = "0.7" }
+local m = { version = "0.8" }
 local HOOK = "\x8B\x87\xF4\xCB\x6E\x01\x89\x45\xC4\x48\x8D\x55\xC4\x48\x8D\x4D\xD0"
 local TAM = __TAM__
 local ORC, ORC2 = 0x16ECBF4, 0x16ECC04
@@ -188,43 +188,75 @@ local function plano_vivo(b, txt, saida)
     table.insert(saida, "plano gravados " .. #gravados .. "/" .. #achados)
 end
 
--- formação: procura em toda a memória a tática antiga (3 formações de 33 B seguidas = 99 B) e troca a 1ª.
--- Achados que só batem nos 33 B ficam anotados (formacao_achados.bin) para pesquisa, sem gravar.
+-- plano de jogo pela tática: procura em toda a memória a tática antiga (3 formações de 33 B seguidas = 99 B),
+-- troca a 1ª formação e, se 0x1E0 depois houver a escalação do mesmo elenco (mesmos 40 números em outra ordem),
+-- troca a escalação (e batedores/capitão logo depois). Guarda os endereços para as próximas vezes.
+local cache_form = {}
+local function mesma_lista(a, b)
+    if #a ~= #b then return false end
+    local ta, tb = {}, {}
+    for i = 1, #a do ta[i] = a:byte(i); tb[i] = b:byte(i) end
+    table.sort(ta); table.sort(tb)
+    for i = 1, #ta do if ta[i] ~= tb[i] then return false end end
+    return true
+end
 local function formacao_viva(txt, saida)
-    local velho_hex, novo_hex = txt:match("\nf (%x+) (%x+)")
+    local velho_hex, novo_hex, esc_hex, bola_hex = txt:match("\nf (%x+) (%x+) ?(%x*) ?(%x*)")
     if not velho_hex then return end
     local velho, novo = de_hex(velho_hex), de_hex(novo_hex)
+    local esc = esc_hex ~= "" and de_hex(esc_hex) or nil
+    local bola = bola_hex ~= "" and de_hex(bola_hex) or nil
     local curto = velho:sub(1, #novo)
     local meu = num(ffi.cast("const char*", velho))
-    local achados, t0 = {}, os.clock and os.clock() or 0
-    regioes(function(ini, tam, tipo)
-        local p, fimr = ini, ini + tam - #velho
-        while p < fimr and #achados < 40 do
-            local r = memory.search(curto, p, fimr + #curto)
-            if not r then break end
-            local a = num(r)
-            if a > fimr then break end
-            if a ~= meu then table.insert(achados, {a = a, ini = ini, fim = ini + tam, tipo = tipo}) end
-            p = a + 1
-        end
-    end)
-    table.insert(saida, string.format("formacao varredura %.1fs", (os.clock and os.clock() or 0) - t0))
-    local f = io.open(PASTA .. "formacao_achados.bin", "wb")
-    local n = 0
+    local achados = {}
+    for _, c in ipairs(cache_form) do
+        if memory.read(c.a, #velho) == velho then table.insert(achados, c) end
+    end
+    local varreu = #achados == 0
+    if varreu then
+        local t0 = os.clock and os.clock() or 0
+        regioes(function(ini, tam, tipo)
+            local p, fimr = ini, ini + tam - 0x240
+            while p < fimr and #achados < 40 do
+                local r = memory.search(curto, p, fimr + #curto)
+                if not r then break end
+                local a = num(r)
+                if a > fimr then break end
+                if a ~= meu then table.insert(achados, {a = a, ini = ini, fim = ini + tam, tipo = tipo}) end
+                p = a + 1
+            end
+        end)
+        table.insert(saida, string.format("formacao varredura %.1fs", (os.clock and os.clock() or 0) - t0))
+    end
+    local f = varreu and io.open(PASTA .. "formacao_achados.bin", "wb") or nil
+    local n, ne, guardar = 0, 0, {}
     for _, c in ipairs(achados) do
         local ok = memory.read(c.a, #velho) == velho
-        table.insert(saida, "formacao " .. memory.hex(c.a) .. " " .. c.tipo .. (ok and " ok" or " so_33"))
+        local tem_esc = false
+        if ok and esc then tem_esc = mesma_lista(memory.read(c.a + 0x1E0, #esc), esc) end
+        table.insert(saida, "formacao " .. memory.hex(c.a) .. " " .. (c.tipo or "") .. (ok and " ok" or " so_33") ..
+            (tem_esc and " escalacao" or ""))
         if f then
-            local de = c.a - 0x300
+            local de = c.a - 0x100
             if de < c.ini then de = c.ini end
-            local ate = de + 0x600
+            local ate = de + 0x400
             if ate > c.fim then ate = c.fim end
             f:write(memory.pack("u64", c.a) .. memory.pack("u64", de) .. memory.pack("u32", ate - de) .. memory.read(de, ate - de))
         end
-        if ok then memory.write(c.a, novo); n = n + 1 end
+        if ok then
+            memory.write(c.a, novo)
+            n = n + 1
+            if tem_esc then
+                memory.write(c.a + 0x1E0, esc)
+                if bola then memory.write(c.a + 0x208, bola) end
+                ne = ne + 1
+            end
+            table.insert(guardar, c)
+        end
     end
     if f then f:close() end
-    table.insert(saida, "formacao gravadas " .. n .. "/" .. #achados)
+    cache_form = guardar
+    table.insert(saida, "formacao gravadas " .. n .. "/" .. #achados .. " escalacao " .. ne)
 end
 
 local function aplicar(b, txt)
@@ -447,7 +479,7 @@ def estado(pasta_jogo):
     out['aberto'] = idade < VIVO_MAX_IDADE and out.get('versao', '0') >= '0.3'
     out['trocas'] = out.get('versao', '0') >= '0.4'
     out['plano'] = out.get('versao', '0') >= '0.5'
-    out['formacao'] = out.get('versao', '0') >= '0.7'
+    out['formacao'] = out.get('versao', '0') >= '0.8'
     out['pronto'] = out['aberto'] and bool(out.get('base'))
     return out
 
@@ -471,8 +503,8 @@ def pedir_aplicar(pasta_jogo, sessao, conferir, setas=None, dias=None, dinheiro=
     if plano.get('ancora'):   # plano de jogo vivo: âncora (escalação antiga) + trechos relativos a ela
         ln.append(f"e {plano['ancora']}")
         ln += [f'r {rel} {a} {d}' for rel, a, d in plano['trechos']]
-    if plano.get('formacao'):  # tática antiga (99 B) e formação nova (33 B), procuradas na memória inteira
-        ln.append(f"f {plano['formacao'][0]} {plano['formacao'][1]}")
+    if plano.get('formacao'):  # tática antiga (99 B), formação nova (33 B), escalação nova (40 B), batedores (10 B)
+        ln.append('f ' + ' '.join(plano['formacao']))
     p = pasta(pasta_jogo)
     os.makedirs(p, exist_ok=True)
     tmp = os.path.join(p, 'aplicar_jogo.tmp')

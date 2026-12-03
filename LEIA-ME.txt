@@ -847,3 +847,12 @@ VERSÃO 4.17.5 · formação com o jogo aberto (tentativa 3)
   troca a formação em todos os lugares onde ela aparece inteira. O que achar e não trocar fica anotado em
   GOGOSZ\AppCarreira\formacao_achados.bin para eu analisar.
 - Feche e abra o PES de novo para carregar o módulo novo.
+
+VERSÃO 4.17.6 · formação e escalação juntas com o jogo aberto
+- Seu teste da 4.17.5: a formação mudou no jogo aberto (4-2-2-2, depois 3-4-3), mas os jogadores ficaram nas
+  posições erradas. O app achou a formação, mas não achou a escalação: na memória ela estava numa ordem
+  diferente da do save, então ele não trocou.
+- Módulo AppCarreiraJogo.lua 0.8: agora ele acha o plano de jogo pela tática e troca formação, escalação,
+  batedores e capitão juntos, no mesmo lugar. Só troca a escalação se for o mesmo elenco (os mesmos jogadores,
+  em outra ordem). Depois da 1ª vez guarda o endereço e as próximas mudanças são na hora, sem travar.
+- Feche e abra o PES de novo para carregar o módulo novo.
