@@ -5,6 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Carreira · Patrocínios</title>
 <link rel="icon" href="/icone.png">
+<link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials">
+<meta name="theme-color" content="#050A07">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Carreira">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <style>
 :root{
   --bg:#0c0e12; --bg2:#12151b; --panel:#191d24; --panel2:#20252e; --line:#2a303b;
@@ -952,6 +959,15 @@ nav#nav a.on:before{background:var(--lime) !important;box-shadow:0 0 10px var(--
 
 <script src="/web/qrcode.js"></script>
 <script>
+// 4.29: app instalável no celular (PWA). O service worker só funciona em endereço seguro (no PC ou com HTTPS);
+// sem ele o atalho na tela inicial continua funcionando.
+let INSTALAR=null;
+window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();INSTALAR=e;document.documentElement.classList.add('pode-instalar')});
+if('serviceWorker' in navigator&&window.isSecureContext)navigator.serviceWorker.register('/sw.js').catch(()=>{});
+async function instalarApp(){if(INSTALAR){INSTALAR.prompt();try{await INSTALAR.userChoice}catch(e){}INSTALAR=null;return}
+  alert(/iPhone|iPad/i.test(navigator.userAgent)?'No Safari: toque em Compartilhar (quadrado com a seta) e depois em "Adicionar à Tela de Início".':'No Chrome: toque nos três pontinhos ⋮ e depois em "Instalar app" ou "Adicionar à tela inicial".')}
+</script>
+<script>
 let somOn=true, ultNaoLidas=null, actx=null;
 try{somOn=localStorage.getItem('som')!=='0'}catch(e){}
 function beep(){ if(!somOn)return; try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();
@@ -1005,6 +1021,11 @@ function celBox(){const C=CEL;if(!C)return '';let qr='';
    ${C.ativo&&C.url?`<div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap"><div style="background:#fff;padding:6px;border-radius:8px;line-height:0">${qr}</div>
      <div><p style="margin:0 0 6px">Aponte a câmera do celular para o código (o celular precisa estar no mesmo Wi-Fi do PC).</p><code style="font-size:12px;word-break:break-all">${esc(C.url)}</code>
      <div style="margin-top:10px;display:flex;gap:8px"><button class="ghost" onclick="celular(true,1)">Gerar link novo</button><button class="ghost" onclick="celular(false)">Desligar</button></div></div></div>
+     <h4 style="margin:14px 0 6px">Instalar como app no celular</h4>
+     <p style="font-size:13px;margin:0 0 4px"><b>Android (Chrome):</b> abra o link, toque nos três pontinhos ⋮ e em <b>"Instalar app"</b> ou <b>"Adicionar à tela inicial"</b>.</p>
+     <p style="font-size:13px;margin:0 0 4px"><b>iPhone (Safari):</b> abra o link, toque em Compartilhar e em <b>"Adicionar à Tela de Início"</b>.</p>
+     <p style="font-size:12px;color:var(--mut)">O ícone "Carreira" fica na tela do celular e abre o app em tela cheia. Ele conversa com o app aberto no PC (mesmo Wi-Fi). Se o endereço do PC mudar (o número acima), escaneie o código de novo.
+     No Android, se o app abrir com a barra do navegador: no Chrome do celular abra <code>chrome://flags</code>, procure "Insecure origins treated as secure", cole <code>${esc((C.url||'').split('/?')[0])}</code>, ative e reinicie o Chrome; depois instale de novo.</p>
      <p style="font-size:12px;color:var(--mut)">Só quem tem esse link entra. Se o celular não abrir, confira se o Windows deixou o Python usar a rede privada.</p>`
    :C.ativo?`<p>Ligado, mas o app ainda não reiniciou ou o Windows bloqueou a rede. <button class="ghost" onclick="celular(true)">Tentar de novo</button></p>`
    :`<p style="margin:0 0 10px">Abre o app no navegador do celular, pela rede de casa. Nada sai para a internet.</p><button class="lime" onclick="celular(true)">Ligar acesso pelo celular</button>`}</div>`}
@@ -1915,7 +1936,7 @@ function rMercado(){const box=$('mercBox');if(!box)return;const M=S.mercado;
   let h=`<div class="box"><h3>Janela de transferências <small>calendário do jogo${J.confirmada?'':' · datas padrão do PES, a confirmar no save'}</small></h3>
    <div class="mk-jan"><span class="pill ${J.aberta?'ok':'off'}" style="font-size:13px;padding:4px 10px">${J.aberta?'ABERTA':'FECHADA'}</span>
    <div><div class="big">${esc(J.nome||'')}</div><small style="color:var(--mut)">${J.aberta?`aberta até ${ddmm(J.fecha)}`:`abre em ${ddmm(J.abre)}${J.dias_para_abrir!=null?` · faltam ${J.dias_para_abrir} dias`:''}`}</small></div></div>
-   <p style="font-size:12px;color:var(--mut);margin:10px 0 0">Com a janela fechada a diretoria continua negociando: quem for contratado ou vendido troca de clube quando a janela abrir.${M.gravar_no_save?'':' Nesta versão a troca de clube no save ainda não é gravada: o negócio fica "pronto" até o teste no PC.'}</p></div>`;
+   <p style="font-size:12px;color:var(--mut);margin:10px 0 0">Com a janela fechada a diretoria continua negociando: quem for contratado ou vendido troca de clube quando a janela abrir.${M.efetivar=='sim'?' O app grava o negócio no save e o próprio jogo faz a troca de clube na data.':M.efetivar=='teste'?' 🧪 Espaço de teste: o app grava o negócio acertado no save para o jogo fazer a troca de clube. Confira no PES e, se deu certo, aperte o botão abaixo.<br><button class="ghost" style="margin-top:8px" onclick="confirmarGravacao(\'transferencia\')">✅ A transferência funcionou no jogo</button>':' Para o app fazer a troca de clube sozinho, teste uma vez no espaço de teste (Sistema). Até lá, feche o negócio pelo menu do PES.'}</p></div>`;
   // consultas de venda
   if((M.consultas||[]).length)h+=`<div class="box" style="margin-top:14px;border-color:var(--gold)"><h3>🔔 A diretoria quer a sua opinião <small>propostas por jogadores do elenco</small></h3>${M.consultas.map(p=>{const j=p.jogador;
     return `<div class="mk-c"><div class="cg">${j.cgj||'—'}<small>CGJ</small></div><div><b>${esc(j.nome)}</b> <span class="pill">${esc(j.pos||'')}</span>
@@ -2339,7 +2360,7 @@ function rBola(){const E=S.escalacao,B=E&&E.bola,el=$('bolaBox');if(!el)return;
     <p style="font-size:12px;color:var(--mut);margin-top:10px">${lib?(G.teste?'Você está no <b>espaço de teste</b>. Grave, volte ao menu do PES, carregue este espaço e confira no plano de jogo. Se estiver certo, aperte "Funcionou no jogo" e a gravação fica liberada na carreira principal.':'Depois de gravar, no PES volte ao menu e carregue a carreira.'):'Por segurança, a gravação de capitão e batedores fica liberada só depois de um teste no <b>espaço de teste</b> (aba Sistema). Antes de qualquer coisa, confira se os nomes acima batem com o plano de jogo do PES.'}</p>`}
 document.addEventListener('change',e=>{const s=e.target.closest('select[data-bola]');if(!s)return;BOLA[s.dataset.bola]=s.value===''?null:+s.value;rBola()});
 async function bolaSalvar(){try{await api('/api/escalacao/bola',{valores:BOLA});toast('Capitão e batedores gravados. No PES, volte ao menu e carregue a carreira.');BOLA=null;load()}catch(e){}}
-async function confirmarGravacao(tipo){if(!confirm(tipo=='lesao_jogo'?'Confirma que, no PES, o jogador apareceu lesionado com os dias certos?':'Confirma que, no PES, o capitão e os batedores ficaram como você gravou?'))return;
+async function confirmarGravacao(tipo){if(!confirm(tipo=='transferencia'?'Confirma que, no PES, o jogador trocou de clube na data e o elenco ficou certo?':tipo=='lesao_jogo'?'Confirma que, no PES, o jogador apareceu lesionado com os dias certos?':'Confirma que, no PES, o capitão e os batedores ficaram como você gravou?'))return;
   await api('/api/sistema/confirmar',{tipo,ok:true});toast('Liberado: agora dá para gravar também na carreira principal.');load()}
 async function escAuto(v){await api('/api/escalacao/auto',{auto:v});load()}
 function escExportar(){const M=escItens(),E=S.escalacao;const pj=i=>{const x=M[ESC[i]]||{};return {vaga:ESC[i],id:x.id,nome:x.nome,pos:x.pos,afastado:x.fora||null}};

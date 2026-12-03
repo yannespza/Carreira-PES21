@@ -1118,6 +1118,15 @@ class App:
                         self.persist()
                 except Exception:
                     log(traceback.format_exc())
+            m_ = (self.state or {}).get('mercado') or {}
+            if any(n.get('status') in ('acertada', 'pronta') and not n.get('no_jogo') for n in m_.get('negociacoes', [])) or \
+                    any(p.get('status') in ('aprovada', 'pronta') and not p.get('no_jogo') for p in m_.get('propostas', [])):
+                try:
+                    with LOCK:
+                        self.transferencias_no_jogo()
+                        self.persist()
+                except Exception:
+                    log(traceback.format_exc())
             # afastamento novo do app (indisciplina, problema pessoal...) tira o jogador do plano de jogo na hora
             try:
                 car_ = self.career
@@ -1275,6 +1284,10 @@ class App:
                 self.aplicar_creditos()        # punição do diretor de futebol (verba retirada)
             try:
                 self.sincronizar_jogo()
+            except Exception:
+                log(traceback.format_exc())
+            try:
+                self.transferencias_no_jogo()
             except Exception:
                 log(traceback.format_exc())
             st['eventos'] = [e for e in st.get('eventos', []) if e['tipo'] != 'kits']
@@ -2444,6 +2457,68 @@ class App:
             self.status['aviso'] = f'Renovação gravada no save: {txt}. Vale ao carregar a carreira no PES.'
         log('renovação gravada:', txt)
 
+    def transferencias_no_jogo(self):
+        """4.29 (EXPERIMENTAL): negócio acertado pelo diretor vira um negócio 'acertado' do próprio jogo no save
+        (tabela de negócios). O jogo faz a troca de clube na data, como se você tivesse fechado pelo menu.
+        Só no espaço de teste até você marcar 'Funcionou no jogo' (tipo 'transferencia')."""
+        car, st = self.career, self.state or {}
+        if not car or not st.get('data') or not CFG.get('efetivar_transferencias', True):
+            return
+        try:
+            self.gravacao_liberada('transferencia')
+        except ValueError:
+            return
+        m = mercado._m(st)
+        compras = [n for n in m['negociacoes'] if n['status'] in ('acertada', 'pronta') and not n.get('no_jogo')]
+        vendas = [p for p in m['propostas'] if p['status'] in ('aprovada', 'pronta') and not p.get('no_jogo')]
+        if not (compras or vendas) or os.path.getmtime(car.path) != car.mtime:
+            return
+        hoje = sim.s2d(st['data'])
+        jan = mercado.janela(st, hoje)
+        quando = hoje + dt.timedelta(days=1) if jan.get('aberta') else sim.s2d(jan['abre'])
+        desfazer, feitos = [], []
+        for n in compras:
+            j = n['jogador']
+            try:
+                desfazer += savedata.preparar_negocio_ids(car.sf.data, j['id'], j.get('time_id'), self.tid(),
+                                                          n.get('custo') or 0, quando, False)
+                feitos.append(('compra', n, j, n.get('custo') or 0))
+            except Exception as e:
+                n['no_jogo'] = {'erro': str(e)}
+                log('compra não foi para o save:', j.get('nome'), e)
+        for p in vendas:
+            j = p['jogador']
+            try:
+                desfazer += savedata.preparar_negocio_ids(car.sf.data, j['id'], self.tid(), p.get('comprador_id'),
+                                                          p.get('valor') or 0, quando, True)
+                feitos.append(('venda', p, j, p.get('valor') or 0))
+            except Exception as e:
+                p['no_jogo'] = {'erro': str(e)}
+                log('venda não foi para o save:', j.get('nome'), e)
+        if not feitos:
+            return
+        try:
+            car.write(os.path.join(DATA, 'backups_save'), log,
+                      'transferência: ' + ', '.join(f"{t} de {j['nome']}" for t, _x, j, _v in feitos))
+        except Exception as e:
+            for o, b_ in reversed(desfazer):
+                car.sf.data[o:o + len(b_)] = b_
+            log('transferência não gravada:', e)
+            return
+        self.save_mtime = car.mtime
+        for tipo, x, j, v in feitos:
+            x['no_jogo'] = {'em': st.get('data'), 'quando': sim.d2s(quando)}
+            if tipo == 'compra':
+                st.setdefault('debitos', []).append({'data': st.get('data'), 'valor': int(v), 'status': 'pendente',
+                                                     'motivo': f"compra de {j['nome']}", 'origem': 'transferencia'})
+            else:
+                self._receita(v, f"venda de {j['nome']}")
+        self.aplicar_creditos()
+        txt = ', '.join(f"{'chega' if t == 'compra' else 'sai'} {j['nome']}" for t, _x, j, _v in feitos)
+        self.status['aviso'] = (f"Transferência gravada no save ({txt}) para {quando.strftime('%d/%m/%Y')}. Carregue a "
+                                f"carreira no PES e avance até essa data.")
+        log('transferências gravadas:', txt)
+
     def vivo_conferir(self):
         """Manda o próximo lote da fila e lê a resposta do módulo (chamado a cada volta do relógio do app)."""
         st = self.state or {}
@@ -2950,6 +3025,8 @@ class App:
             return None
         try:
             v = mercado.view(st, sim.s2d(st['data']) if st.get('data') else None)
+            v['efetivar'] = 'sim' if 'transferencia' in CFG.get('gravacoes_confirmadas', []) else \
+                'teste' if self.no_slot_teste() else 'nao'
             if getattr(self, '_pool', None) is not None:
                 if getattr(self, '_filtros_chave', None) != self._pool_chave:
                     self._filtros = mercado.filtros_busca(self._pool, self.mapa)
@@ -3684,7 +3761,8 @@ class H(BaseHTTPRequestHandler):
     def do_GET(self):
         u = urlparse(self.path)
         q = {k: v[0] for k, v in parse_qs(u.query).items()}
-        if not self._permitido(q):
+        livres = ('/sw.js', '/offline.html', '/icone-192.png', '/icone-512.png', '/apple-touch-icon.png', '/icone.png', '/favicon.ico')
+        if u.path not in livres and not self._permitido(q):
             return self.send(403, 'Acesso pela rede só com o link do celular (App de Carreira > Sistema > Celular).',
                              'text/plain; charset=utf-8')
         try:
@@ -3705,6 +3783,25 @@ class H(BaseHTTPRequestHandler):
                     return self.send(200, checar_atualizacao())
                 except Exception as e:
                     return self.send(200, {'atual': VERSAO, 'tem': False, 'erro': str(e)})
+            if u.path == '/manifest.webmanifest':
+                cl = A.clube() if A.state else ''
+                return self.send(200, {
+                    'name': 'Carreira PES 21' + (f' · {cl}' if cl else ''), 'short_name': 'Carreira',
+                    'description': 'App de Carreira do PES 2021 no celular', 'lang': 'pt-BR',
+                    'start_url': '/' + (f"?k={CFG.get('celular_token')}" if CFG.get('celular_token') and
+                                        (self.client_address or ('',))[0] not in ('127.0.0.1', '::1') else ''),
+                    'scope': '/', 'display': 'standalone', 'orientation': 'portrait',
+                    'background_color': '#050A07', 'theme_color': '#050A07',
+                    'icons': [{'src': '/icone-192.png', 'sizes': '192x192', 'type': 'image/png', 'purpose': 'any maskable'},
+                              {'src': '/icone-512.png', 'sizes': '512x512', 'type': 'image/png', 'purpose': 'any maskable'}]},
+                    'application/manifest+json; charset=utf-8')
+            if u.path == '/sw.js':
+                return self.send(200, open(os.path.join(APP_DIR, 'web', 'sw.js'), 'rb').read(), 'text/javascript; charset=utf-8')
+            if u.path == '/offline.html':
+                return self.send(200, open(os.path.join(APP_DIR, 'web', 'offline.html'), 'rb').read(), 'text/html; charset=utf-8')
+            if u.path in ('/icone-192.png', '/icone-512.png', '/apple-touch-icon.png'):
+                f = 'icone-512.png' if '512' in u.path else 'icone-192.png'
+                return self.send(200, open(os.path.join(APP_DIR, 'web', f), 'rb').read(), 'image/png')
             if u.path in ('/icone.ico', '/icone.png', '/favicon.ico'):
                 f = 'icone.png' if u.path.endswith('png') else 'icone.ico'
                 return self.send(200, open(os.path.join(APP_DIR, 'web', f), 'rb').read(),
@@ -4494,7 +4591,7 @@ class H(BaseHTTPRequestHandler):
                     return self.send(200, {'ok': True})
                 if u.path == '/api/sistema/confirmar':
                     tipo = body.get('tipo')
-                    if tipo not in ('bola_parada', 'lesao_jogo'):
+                    if tipo not in ('bola_parada', 'lesao_jogo', 'transferencia'):
                         raise ValueError('Tipo de gravação desconhecido.')
                     conf = CFG.setdefault('gravacoes_confirmadas', [])
                     if body.get('ok', True) and tipo not in conf:

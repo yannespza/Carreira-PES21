@@ -1001,3 +1001,16 @@ VERSÃO 4.28.0 · painel Hoje, piloto automático, sócios, celular e menos abas
   link. No celular o menu fica embaixo.
 - Menos abas: Mensagens agora fica dentro de Mídia e Finanças dentro de Comercial (botões no topo de cada uma).
   Planejamento e pedido ao auxiliar viraram um quadro só ("Reforços da temporada").
+
+VERSÃO 4.29.0 · app no celular e transferências feitas pelo app (teste)
+- App instalável no celular: em Sistema > Celular, ligue o acesso, escaneie o código e instale.
+  Android (Chrome): três pontinhos ⋮ > "Instalar app" ou "Adicionar à tela inicial".
+  iPhone (Safari): Compartilhar > "Adicionar à Tela de Início".
+  O ícone "Carreira" abre em tela cheia e conversa com o app aberto no PC (mesmo Wi-Fi). Com o PC desligado aparece
+  um aviso em vez de erro.
+- Transferências pelo app (EXPERIMENTAL, só no espaço de teste por enquanto): quando o diretor acerta uma compra ou
+  você aprova uma venda, o app grava no save um negócio "acertado" igual ao que o jogo cria pelo menu, e o próprio
+  PES faz a troca de clube na data (dia seguinte com a janela aberta, ou quando a janela abrir). O dinheiro sai ou
+  entra no orçamento na hora. Precisa de pelo menos um negócio já feito pelo menu do PES nessa carreira (serve de
+  modelo). Para testar: Sistema > criar espaço de teste, acerte um negócio no Mercado, carregue o espaço de teste no
+  PES e avance um dia. Se o jogador trocou de clube certinho, aperte "A transferência funcionou no jogo" no Mercado.

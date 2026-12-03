@@ -507,6 +507,123 @@ def negociacoes(data: bytes, team_id=None):
     return out
 
 
+# ---------------------------------------------------------------- 4.29: negócio escrito pelo app (EXPERIMENTAL)
+def _negocio_tabela(data):
+    """Registros da tabela de negócios do clube (60 B): (início de cada registro, registros válidos).
+    Achada a partir de um negócio de verdade; vai para trás e para frente enquanto o formato bate."""
+    validos = []
+    for m in re.finditer(rb'\xff{8}[\x00-\xff]{22}\xff\xff\x00\x00\xff\xff', data):
+        r = m.start() - 20
+        if r < 0 or struct.unpack_from('<H', data, r + 2)[0] == 0xFFFF:
+            continue
+        pid, valor = struct.unpack_from('<I', data, r + 38)[0], struct.unpack_from('<I', data, r + 42)[0]
+        if 0 < pid < 2_000_000 and valor <= 50_000_000 and data[r + 10] in ETAPA_NEGOCIO:
+            validos.append(r)
+    if not validos:
+        return [], []
+    forma = lambda r: 0 <= r and r + 60 <= len(data) and data[r + 50:r + 56] == b'\xff\xff\x00\x00\xff\xff' \
+        and data[r + 20:r + 28] == b'\xff' * 8
+    r0 = validos[0]
+    ini = r0
+    while forma(ini - 60):
+        ini -= 60
+    fim = r0
+    while forma(fim + 60):
+        fim += 60
+    tab = list(range(ini, fim + 60, 60))
+    return tab, [r for r in validos if ini <= r <= fim]
+
+
+def clubes_crus(data):
+    """{id do clube: valor cru do save ((id << 14) | código)} pelas fichas do bloco comprimido (+0x5C de cada
+    jogador; fichas de 0x9C B em sequência). Cada clube tem um código fixo."""
+    import collections
+    _, peds = _bloco_pedacos(data)
+    blob = b''.join(p['raw'] for p in peds)
+    ini = None
+    for k in range(0, min(len(blob) - 0x80, 0x9C * 400)):
+        # acha um id de ficha válido (mesmo teste de _registro_jogador) para alinhar o passo de 0x9C
+        if blob[k + 0x68:k + 0x6C] == b'\xff\xff\x00\x00' and 2000 <= struct.unpack_from('<H', blob, k + 0x60)[0] < 2100 \
+                and blob[k + 0x9C + 0x68:k + 0x9C + 0x6C] == b'\xff\xff\x00\x00':
+            ini = k
+            break
+    if ini is None:
+        return {}
+    c = collections.defaultdict(collections.Counter)
+    for o in range(ini % 0x9C, len(blob) - 0x9C, 0x9C):
+        raw = struct.unpack_from('<I', blob, o + 0x5C)[0]
+        if raw != 0xFFFFFFFF:
+            c[(raw & 0x3FFFFFFF) >> 14][raw & 0x3FFFFFFF] += 1
+    return {t: v.most_common(1)[0][0] for t, v in c.items()}
+
+
+def nreg_e_clube(data, pids):
+    """{id: (nº de registro, clube cru u32)} pela ficha do bloco comprimido (todos os jogadores da carreira)."""
+    _, peds = _bloco_pedacos(data)
+    blob = b''.join(p['raw'] for p in peds)
+    out = {}
+    for pid in pids:
+        i = _registro_jogador(blob, pid)
+        if i is None:
+            continue
+        a = i - LESAO_DIAS
+        out[pid] = (struct.unpack_from('<I', blob, a - 4)[0] & 0xFFFF, struct.unpack_from('<I', blob, a + 0x5C)[0])
+    return out
+
+
+def preparar_negocio_ids(data: bytearray, pid, de_tid, para_tid, valor_euros, quando, venda):
+    """Igual a preparar_negocio, achando sozinho o nº de registro e os códigos dos clubes."""
+    nc = nreg_e_clube(bytes(data), [pid])
+    if pid not in nc:
+        raise ValueError('não achei a ficha do jogador no save')
+    nreg, _ = nc[pid]
+    crus = clubes_crus(bytes(data))
+    cru = lambda t: 0xFFFFFFFF if t is None else crus.get(int(t))
+    de_c, para_c = cru(de_tid), cru(para_tid)
+    if de_c is None or para_c is None:
+        raise ValueError('não achei o código de um dos clubes no save (o clube ainda não negociou nesta carreira)')
+    return preparar_negocio(data, pid, nreg, de_c, para_c, valor_euros, quando, venda)
+
+
+def preparar_negocio(data: bytearray, pid, nreg, de_cru, para_cru, valor_euros, quando, venda):
+    """Escreve um negócio 'acertado, esperando a janela' (etapa 4) numa vaga livre da tabela, copiando os campos
+    desconhecidos de um negócio de verdade do mesmo tipo (compra ou venda). O jogo faz a troca de clube na data.
+    de_cru/para_cru: clube como está no save ((id << 14) | código; 0xFFFFFFFF = sem clube).
+    Devolve [(posição, bytes antigos)] para desfazer. EXPERIMENTAL: só no espaço de teste até confirmar."""
+    tab, validos = _negocio_tabela(bytes(data))
+    if not validos:
+        raise ValueError('ainda não há nenhum negócio feito pelo jogo neste save para servir de modelo '
+                         '(faça uma compra ou venda pelo jogo uma vez)')
+    meu = lambda r: struct.unpack_from('<I', data, r + (30 if venda else 6))[0]
+    modelo = next((r for r in validos if (data[r + 18] == 1) == bool(venda)), validos[0])
+    for r in validos:
+        if struct.unpack_from('<I', data, r + 38)[0] == pid and data[r + 10] in (2, 4):
+            raise ValueError('esse jogador já tem um negócio em andamento no jogo')
+    livre = next((r for r in tab if struct.unpack_from('<H', data, r + 2)[0] == 0xFFFF), None)
+    if livre is None:
+        raise ValueError('a tabela de negócios do jogo está cheia')
+    vagas = [struct.unpack_from('<H', data, r + 2)[0] for r in validos]
+    rec = bytearray(data[modelo:modelo + 60])
+    struct.pack_into('<H', rec, 2, (max(vagas) + 1) & 0x7FFF)
+    struct.pack_into('<I', rec, 6, para_cru)
+    rec[10] = 4
+    struct.pack_into('<HBB', rec, 14, quando.year, quando.month, quando.day)
+    rec[18] = 1 if venda else 0
+    struct.pack_into('<IIII', rec, 30, de_cru, nreg, pid, int(round(valor_euros / UNIT)))
+    struct.pack_into('<I', rec, 46, int(round(valor_euros / UNIT)))
+    antigo = bytes(data[livre:livre + 60])
+    data[livre:livre + 60] = rec
+    return [(livre, antigo)]
+
+
+_HIST_OFS = []
+
+
+def _hist_offsets(data):
+    historico_transferencias(data)
+    return list(_HIST_OFS)
+
+
 def historico_transferencias(data: bytes):
     """Histórico geral de transferências da carreira (todos os clubes, as ~100 mais recentes), registros de
     36 bytes: nº de registro | id do jogador | clube de destino | clube de origem (0xFFFFFFFF = sem clube) |
@@ -535,6 +652,7 @@ def historico_transferencias(data: bytes):
             if (fim - ini) // 9 > len(melhor):
                 melhor = [(c, i) for i in range(ini, fim, 9)]
     out = []
+    _HIST_OFS[:] = [c + i * 4 for c, i in melhor]
     for c, i in melhor:
         o = c + i * 4
         _n, pid, para, de, _t, valor, dt_, _m = struct.unpack_from('<8I', data, o)

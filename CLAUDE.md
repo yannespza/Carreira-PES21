@@ -88,7 +88,9 @@ Não reescreva a parte binária (`pescrypt.py`, `savedata.Career.write`, `escala
 - 4.27 AoVivo 1.6: `avisos.txt` (mensagens não lidas + conselho do intervalo, `App.avisos_texto/_conselho_intervalo`).
 - 4.28 painel Hoje (`hojeItens`), `core/piloto.py` (renovação/coletiva/bilheteria), campanhas de sócio e receita mensal (`bilheteria.campanha/receita_mensal`), celular (`CFG['celular']`+`celular_token`, servidor em 0.0.0.0, `_permitido`, QR em `web/qrcode.js`), menos abas (Mensagens dentro de Mídia, Finanças dentro de Comercial: `NAVPAR`).
 - Teste no /tmp/sim: para parar o servidor use `pkill -f "^python3 app.py"` (o padrão "app/app.py" não pega e o comando inteiro pode se matar).
-- Ainda NÃO feito: efetivar transferências/empréstimos.
+- 4.29 transferência EXPERIMENTAL (tipo de gravação `transferencia`, só no espaço de teste até confirmar): `savedata.preparar_negocio_ids` escreve um negócio etapa 4 (acertado) numa vaga livre da tabela de 60 B (`_negocio_tabela`), copiando os campos desconhecidos de um negócio de verdade do mesmo tipo (+18 = 1 venda / 0 compra); nº de registro e código do clube vêm das fichas do bloco zlib (`nreg_e_clube`, `clubes_crus`: +0x5C de cada ficha de 0x9C). `App.transferencias_no_jogo` grava compras 'acertada/pronta' e vendas 'aprovada/pronta' para o dia seguinte (janela aberta) ou a abertura, e lança o dinheiro (débito/receita). Precisa de pelo menos um negócio feito pelo jogo no save (modelo). Empréstimo ainda não.
+- 4.29 PWA: `/manifest.webmanifest` (start_url com o código do celular), `web/sw.js` (só aviso de PC desligado: `web/offline.html`), ícones `web/icone-192/512.png`; estáticos liberados sem código em `do_GET` (`livres`).
+- Ainda NÃO feito: empréstimos no jogo; confirmar no PC a data ao vivo e a transferência.
 - Versão: cada publicação vai direto para o PC do usuário; marque etapas concluídas com `git tag`.
 
 ## Lua do Sider do patch (conferido no debug_log.txt do jogo)
