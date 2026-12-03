@@ -14,8 +14,9 @@ SLOTS = {
                      'lugares': [(1024, 1690, 300, 90, 0)], 'vista': 'frente'},
     'mangas':       {'nome': 'Mangas (par)',             'valor_base': 2_450_000, 'inclinacao_padrao': 0,  # aprovado no jogo
                      # manga direita: frente (3R) e trás (1R) · manga esquerda: frente (7R) e trás (6R)
-                     # o último número espelha a inclinação entre os lados
-                     'lugares': [(651, 1010, 150, 62, 0, 1), (651, 780, 150, 62, 0, 1),
+                     # o último número espelha a inclinação entre os lados. A trás da manga direita ficava em
+                     # y=780, fora do painel da manga (faixa do ombro): no jogo saía dobrada e espelhada (03/12/2026)
+                     'lugares': [(651, 1010, 150, 62, 0, 1), (651, 890, 150, 62, 0, 1),
                                  (1394, 1010, 150, 62, 0, -1), (1394, 890, 150, 62, 0, -1)], 'vista': 'mangas'},
     'costas':       {'nome': 'Costas (alto)',            'valor_base': 4_470_000,
                      'lugares': [(1024, 805, 320, 56, 180)], 'vista': 'costas'},
@@ -118,7 +119,9 @@ def _lum(rgb):
 
 
 # sobe quando a forma de desenhar os logos no uniforme muda: o app pede para reaplicar
-VERSAO_DESENHO = 2
+VERSAO_DESENHO = 3
+NOTA_DESENHO = {2: 'logos redesenhados (letras brancas e placas como a da Condor não somem mais)',
+                3: 'logo da manga direita (parte de trás) no lugar certo'}
 
 CORES = {'branco': (255, 255, 255), 'verde': (0, 100, 55), 'vermelho': (220, 30, 40), 'azul': (15, 60, 145),
          'preto': (25, 25, 25)}

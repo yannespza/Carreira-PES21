@@ -2431,7 +2431,7 @@ class App:
         mud_est = json.dumps(self.state.get('estudio') or {}, sort_keys=True) != \
             json.dumps(self.state.get('estudio_aplicado') or {}, sort_keys=True)
         desenho = [] if self.state.get('kits_desenho', 1) == kits.VERSAO_DESENHO else \
-            ['logos redesenhados (letras brancas e placas como a da Condor não somem mais)']
+            [kits.NOTA_DESENHO.get(kits.VERSAO_DESENHO, 'logos redesenhados')]
         ja = set(self.state.get('kits_variantes') or [v[0] for v in kits.VARIANTS if not v[0].startswith('g')])
         novos = [v for v in kits.VARIANTS if v[0] not in ja]
         if novos:
@@ -2516,6 +2516,16 @@ class App:
                 log(traceback.format_exc())
             return
         if not ant or not self.time or not self.time.get('preparado') or (self.kit_thread and self.kit_thread.is_alive()):
+            return
+        if st.get('kits_aplicados') not in (None, 'teste') and st.get('kits_desenho', 1) < kits.VERSAO_DESENHO:
+            # correção no desenho dos logos (ex.: manga direita): grava de novo uma vez, sozinho
+            log('uniformes:', kits.NOTA_DESENHO.get(kits.VERSAO_DESENHO, 'desenho novo'), '- gravando de novo')
+            self.status['aviso'] = 'Uniformes: ' + kits.NOTA_DESENHO.get(kits.VERSAO_DESENHO, 'desenho corrigido') + \
+                '. O app está gravando de novo todas as variações.'
+            try:
+                self.aplicar_kits()
+            except Exception:
+                log(traceback.format_exc())
             return
         agora = self._kits_assinatura_disco()
         trocados = [v for v, a in ant.items() if a and agora.get(v) and agora[v] != a]

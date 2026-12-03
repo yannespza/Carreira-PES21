@@ -709,3 +709,8 @@ VERSÃO 4.14.0 · lesão do app aplicada no jogo (em teste) e finanças conferid
   tela "Saldo da conta" do jogo (−R$ 125.474.000 em 24/01/2027). A bilheteria passou a aparecer como calculada
   pelo jogo (o save não guarda o total que o jogo mostra).
 - Transferências: a estimativa antiga do Barboza (~€ 2,8 mi) saiu; a tela do jogo mostrou que ela não valia.
+
+VERSÃO 4.14.1 · logo da manga direita
+- O patrocínio da manga aparecia dobrado e espelhado na parte de trás da manga direita (ex.: Jacomar no uniforme
+  branco). Na textura ele ficava fora do painel da manga, na faixa do ombro. Agora fica na mesma altura da manga
+  esquerda. Ao abrir, o app regrava sozinho todos os uniformes com a posição corrigida.

@@ -116,6 +116,15 @@ class Times:
                 self.salvar(t)
             if t.get('legado') and t.get('id') == 137:
                 self._goleiro_palmeiras(t)
+                # trás da manga direita fora do painel da manga (saía dobrada no jogo): mesma altura da esquerda
+                lug = ((t.get('slots') or {}).get('mangas') or {}).get('lugares') or []
+                mudou = False
+                for i, l in enumerate(lug):
+                    if list(l[:2]) == [651, 780]:
+                        lug[i] = [651, 890] + list(l[2:])
+                        mudou = True
+                if mudou:
+                    self.salvar(t)
             if not t.get('legado') and t.get('versao_limpeza') != VERSAO_LIMPEZA:
                 # preparado com a limpeza antiga: refaz detecção e limpeza (os originais guardados continuam)
                 t['deteccao'] = {}
