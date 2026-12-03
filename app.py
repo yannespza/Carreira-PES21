@@ -527,8 +527,15 @@ class App:
         teste = self.no_slot_teste()
         if self.partida_ao_vivo():
             s = {'cor': 'vermelho', 'texto': 'Partida em andamento · gravação em espera'}
-        elif aberto:
-            s = {'cor': 'ambar', 'texto': 'Jogo aberto · o que o app gravar vale ao recarregar a carreira'}
+        elif aberto or self.vivo_estado().get('aberto'):
+            v = self.vivo_estado()
+            if v.get('pronto'):
+                s = {'cor': 'verde', 'texto': 'PES aberto · o app aplica na hora'}
+            elif v.get('aberto'):
+                s = {'cor': 'ambar', 'texto': 'PES aberto · abra Negociações uma vez para o app aplicar na hora'}
+            else:
+                s = {'cor': 'ambar', 'texto': 'Jogo aberto · o que o app gravar vale ao recarregar a carreira'}
+            aberto = True
         else:
             s = {'cor': 'verde', 'texto': 'Jogo fechado · gravação liberada'}
         s.update(jogo_aberto=aberto, teste=teste, slot=os.path.basename(self.save_path) if self.save_path else None)
@@ -1574,6 +1581,7 @@ class App:
         if ordem == esc['ordem']:
             return
         antes = list(esc['ordem'])
+        d_antes = bytes(car.sf.data)
         try:
             escalacao.gravar(car, esc, ordem)
             bk = car.write(os.path.join(DATA, 'backups_save'), log, 'escalação ajustada pelo app')
@@ -1622,6 +1630,10 @@ class App:
             'tipo': 'medico', 'oferta_id': None, 'lida': False})
         aviso = ('Escalação ajustada: ' + texto + '. No jogo, volte ao menu principal e carregue a carreira de novo. '
                  'Não salve antes de recarregar.')
+        o = esc['off']
+        if self.vivo_lote(d_antes, motivo='escalação: ' + texto,
+                          trocas=[(d_antes[o:o + 0x40], bytes(car.sf.data[o:o + 0x40]))]):
+            aviso = 'Escalação ajustada: ' + texto + '. Levando ao jogo aberto.'
         self.status['aviso'] = (self.status['aviso'] + ' ' + aviso) if self.status.get('aviso') else aviso
         st['aviso_recarregar'] = True
         log('escalação ajustada no save:', texto, 'backup', bk)
@@ -1775,6 +1787,7 @@ class App:
                                 'Volte ao menu do PES e carregue a carreira: ele deve aparecer lesionado no plano de jogo '
                                 'e chega uma mensagem do médico.')
         self.vivo_lote(d_antes, dias={ev['jogador_id']: self._dias_lesao(car, ev, hoje)}, motivo=f"lesão de {ev['jogador']}")
+        self.escalacao_processar(car)
 
     def teste_codigos_lesao(self, jid, de=0, ate=15):
         """Espaço de teste: manda mensagens do médico com os códigos de..ate para descobrir o nome de cada lesão."""
@@ -1818,8 +1831,13 @@ class App:
                 a['jogo'] = True
         ids = [j['id'] for j in self.elenco]
         afj = {j['id']: j.get('afastado_jogo') for j in self.elenco}
+        try:                                  # dias de lesão que o jogo está contando (vale mesmo sem a mensagem)
+            contando = savedata.dias_lesao_jogo(bytes(car.sf.data), ids, self.tid())
+        except Exception:
+            contando = {}
         lesoes = [e for e in g.get('eventos', []) if e.get('tipo') == 'lesao' and e.get('volta', '') > hoje
                   and e.get('jogador_id') in afj and not (afj[e['jogador_id']] or {}).get('volta') == e['volta']
+                  and not ((e.get('no_jogo') or {}).get('volta') == e['volta'] and contando.get(e['jogador_id']))
                   and (e.get('no_jogo_tent') or 0) < 3]
         setas_novas, usados = gestao.moral_para_jogo(st, self.elenco, getattr(self, 'setas_jogo', {}) or {})
         if not lesoes and not setas_novas:
@@ -1875,6 +1893,8 @@ class App:
         if self.vivo_lote(d_antes, setas_novas, {e['jogador_id']: self._dias_lesao(car, e, hoje) for e in feitas},
                           motivo='; '.join(partes)):
             self.status['aviso'] = 'Levando ao jogo aberto: ' + '; '.join(partes) + '.'
+        if feitas:                            # lesionado sai dos relacionados já, sem esperar o próximo save
+            self.escalacao_processar(car)
 
 
     # ----- jogo aberto: o módulo AppCarreiraJogo.lua aplica na memória (sem recarregar a carreira) -----
@@ -1883,12 +1903,14 @@ class App:
             return {'aberto': False, 'pronto': False}
         return jogovivo.estado(CFG['pasta_jogo'])
 
-    def vivo_lote(self, d_antes, setas=None, dias=None, dinheiro=0, motivo=''):
+    def vivo_lote(self, d_antes, setas=None, dias=None, dinheiro=0, motivo='', trocas=None):
         """Põe na fila para o jogo aberto a mesma mudança que acabou de ir para o save. d_antes = save ANTES dela
         (o módulo confere se a carreira aberta é essa). setas/dias: {id: valor}; dinheiro em euros.
         Mudança no save + na memória vale uma vez só: se recarregar, vem do save; se salvar no jogo, vem da memória."""
         e = self.vivo_estado()
-        if not e.get('pronto') or not (setas or dias or dinheiro):
+        if trocas and not e.get('trocas'):
+            trocas = None                     # módulo antigo (0.3) não sabe trocar trechos
+        if not e.get('pronto') or not (setas or dias or dinheiro or trocas):
             return False
         ids = [j['id'] for j in self.elenco or []]
         cont = savedata.contratos_clube(d_antes, ids)
@@ -1899,7 +1921,8 @@ class App:
         orc = struct.unpack_from('<i', d_antes, fin)[0] if fin is not None else None
         nr = lambda m: [[cont[p]['nreg'], p, v] for p, v in (m or {}).items() if p in cont]
         lote = {'sessao': e.get('sessao'), 'conf': conf, 'orc_antes': orc, 'setas': nr(setas), 'dias': nr(dias),
-                'dinheiro': int(round((dinheiro or 0) / savedata.UNIT)), 'motivo': motivo, 'criado': time.time()}
+                'dinheiro': int(round((dinheiro or 0) / savedata.UNIT)), 'motivo': motivo, 'criado': time.time(),
+                'trocas': [[bytes(a).hex(), bytes(b).hex()] for a, b in (trocas or [])]}
         self.state.setdefault('vivo_fila', []).append(lote)
         self.vivo_conferir()
         return True
@@ -1920,7 +1943,7 @@ class App:
         if not lote.get('pid'):
             lote['pid'] = jogovivo.pedir_aplicar(
                 pasta, lote['sessao'], lote['conf'], {(n, p): v for n, p, v in lote['setas']},
-                {(n, p): v for n, p, v in lote['dias']}, lote['dinheiro'], lote['orc_antes'])
+                {(n, p): v for n, p, v in lote['dias']}, lote['dinheiro'], lote['orc_antes'], lote.get('trocas'))
             return
         r = jogovivo.resultado(pasta)
         if r.get('atendido') != lote['pid']:
@@ -1935,8 +1958,10 @@ class App:
             log('jogo aberto: aplicado na memória:', lote['motivo'], r.get('linhas'))
             self.status['aviso'] = (f"{lote['motivo'][:1].upper()}{lote['motivo'][1:]}: já valeu no jogo aberto. "
                                     'Pode seguir jogando e salvar normalmente; não precisa recarregar a carreira.')
-            if not lote['dias']:
-                st['aviso_recarregar'] = False
+            if any('nao_achei' in x for x in r.get('linhas') or []):
+                self.status['aviso'] += (' Uma parte não foi achada no jogo (a escalação mudou lá?): ela vale ao '
+                                         'recarregar a carreira.')
+            st['aviso_recarregar'] = False
         else:
             log('jogo aberto: recusado:', r.get('motivo'))
             self.status['aviso'] = (f"Não deu para aplicar no jogo aberto ({r.get('motivo')}). Está no save: volte ao "
@@ -2067,7 +2092,7 @@ class App:
         try:
             d = bytes(car.sf.data)
             hoje = sim.d2s(car.date) if car.date else (self.state or {}).get('data')
-            af = {x['id']: x for x in savedata.lesoes_jogo(d, hoje)}
+            af = {x['id']: x for x in savedata.lesoes_jogo(d, hoje, [j['id'] for j in self.elenco], self.tid())}
             for j in self.elenco:
                 j.pop('afastado_jogo', None)
                 if j['id'] in af:

@@ -22,7 +22,7 @@ LUA = r'''-- AppCarreiraJogo.lua (App de Carreira PES 21): leva ao jogo ABERTO o
 -- quando o jogo lê o orçamento (menu de Negociações, uma vez por sessão).
 -- Jogadores: registro de 0x17C B na memória (Cheat Table do xAranaktu); acha pelo par "nº de registro + id";
 -- seta em id+0x117 (bits 0-2), dias de lesão em id+0x118.
-local m = { version = "0.3" }
+local m = { version = "0.4" }
 local HOOK = "\x8B\x87\xF4\xCB\x6E\x01\x89\x45\xC4\x48\x8D\x55\xC4\x48\x8D\x4D\xD0"
 local TAM = __TAM__
 local ORC, ORC2 = 0x16ECBF4, 0x16ECC04
@@ -100,6 +100,23 @@ local function achar(b, lista)
     end
 end
 
+-- acha um trecho de bytes (primeira vez no bloco); devolve o endereço
+local function achar_bytes(b, pat)
+    local ofs, passo = 0, 0x100000
+    while ofs < TAM do
+        local n = passo + #pat
+        if ofs + n > TAM then n = TAM - ofs end
+        local i = string.find(memory.read(b + ofs, n), pat, 1, true)
+        if i then return b + ofs + i - 1 end
+        ofs = ofs + passo
+    end
+    return nil
+end
+
+local function de_hex(h)
+    return (h:gsub("%x%x", function(c) return string.char(tonumber(c, 16)) end))
+end
+
 local function aplicar(b, txt)
     local pedido = txt:match("id=(%d+)")
     if not pedido or pedido == ultimo_aplicar then return end
@@ -161,6 +178,16 @@ local function aplicar(b, txt)
             table.insert(saida, "dias " .. d.j.pid .. " " .. a .. " " .. d.v)
         else
             table.insert(saida, "nao_achei " .. d.j.pid)
+        end
+    end
+    for antes, depois in txt:gmatch("\nb (%x+) (%x+)") do
+        local a, d = de_hex(antes), de_hex(depois)
+        local onde = (#a == #d and #a >= 16) and achar_bytes(b, a) or nil
+        if onde then
+            memory.write(onde, d)
+            table.insert(saida, "troca " .. #d)
+        else
+            table.insert(saida, "troca nao_achei")
         end
     end
     local delta = tonumber(txt:match("dinheiro=(%-?%d+)") or "")
@@ -300,11 +327,12 @@ def estado(pasta_jogo):
     except ValueError:
         idade = 1e9
     out['aberto'] = idade < VIVO_MAX_IDADE and out.get('versao', '0') >= '0.3'
+    out['trocas'] = out.get('versao', '0') >= '0.4'
     out['pronto'] = out['aberto'] and bool(out.get('base'))
     return out
 
 
-def pedir_aplicar(pasta_jogo, sessao, conferir, setas=None, dias=None, dinheiro=0, orc_antes=None):
+def pedir_aplicar(pasta_jogo, sessao, conferir, setas=None, dias=None, dinheiro=0, orc_antes=None, trocas=None):
     """Pede ao módulo para mexer na memória do jogo aberto.
     conferir: [(nreg, id, seta, dias)] do save ANTES da mudança (o módulo confere se é a mesma carreira).
     setas {(nreg, id): 0..4}; dias {(nreg, id): dias}; dinheiro em unidades de €100 (soma no orçamento)."""
@@ -318,6 +346,7 @@ def pedir_aplicar(pasta_jogo, sessao, conferir, setas=None, dias=None, dinheiro=
     ln += [f'c {n} {i} {int(s)} {int(d)}' for n, i, s, d in conferir]
     ln += [f's {n} {i} {int(v)}' for (n, i), v in (setas or {}).items()]
     ln += [f'd {n} {i} {max(0, min(255, int(v)))}' for (n, i), v in (dias or {}).items()]
+    ln += [f'b {a} {d}' for a, d in (trocas or [])]     # trechos em hexadecimal: acha o antes e grava o depois
     p = pasta(pasta_jogo)
     os.makedirs(p, exist_ok=True)
     tmp = os.path.join(p, 'aplicar_jogo.tmp')

@@ -646,7 +646,7 @@ def mensagens_jogo(data: bytes):
     return out
 
 
-def lesoes_jogo(data: bytes, hoje=None):
+def lesoes_jogo(data: bytes, hoje=None, pids=None, team_id=None):
     """Lesionados e suspensos do clube no jogo AGORA. A lista de afastados é histórico da temporada (o jogo não
     tira o jogador quando ele volta); quem diz se a lesão continua é a mensagem do médico (data de volta) e a
     mensagem de recuperado (0x14). hoje = 'AAAA-MM-DD' para calcular os dias que faltam."""
@@ -680,6 +680,15 @@ def lesoes_jogo(data: bytes, hoje=None):
         for x in out:
             if x['id'] in dias:
                 x['dias'] = dias[x['id']]
+    # lesão posta com o jogo aberto (só o contador de dias, sem lista nem mensagem): o jogo também respeita
+    if pids:
+        ja = {x['id'] for x in out}
+        for pid, n in dias_lesao_jogo(data, [p for p in pids if p not in ja], team_id).items():
+            if n > 0:
+                x = {'id': pid, 'motivo': 'lesao', 'dias': n, 'data': None, 'diagnostico': None}
+                if hoje:
+                    x['volta'] = (_dt.date.fromisoformat(hoje) + _dt.timedelta(days=n)).isoformat()
+                out.append(x)
     return out
 
 

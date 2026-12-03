@@ -802,3 +802,15 @@ VERSÃO 4.17.0 · moral, dinheiro e dias de lesão com o jogo aberto
 - Aba Sistema > "Jogo aberto": mostra se está pronto e o que já valeu no jogo. A cópia da memória ficou guardada
   em "Pesquisa".
 - Feche e abra o PES de novo para carregar o módulo novo.
+
+VERSÃO 4.17.1 · lesionado sai da escalação com o jogo aberto
+- Seu teste confirmou: a lesão do Carlos Miguel, a moral de 3 jogadores e os R$ 2 mi do gramado entraram no jogo
+  aberto, sem recarregar.
+- Agora, quando o app lesiona um jogador, ele também tira o jogador dos relacionados na hora (titular sai, entra
+  o substituto e alguém sobe para o banco), no save e no jogo aberto. Antes isso só acontecia no save seguinte.
+- Corrigido: depois que o PES salvava, o app aplicava a mesma lesão de novo e voltava a contagem de dias.
+- Lesão aplicada com o jogo aberto aparece em "Fora no jogo" mesmo sem a mensagem do médico.
+- O selo do topo agora mostra "PES aberto · o app aplica na hora" (verde) ou pede para abrir Negociações (amarelo).
+- A mensagem do médico dentro do jogo ainda só chega se você recarregar a carreira (a caixa de mensagens não foi
+  achada na memória).
+- Módulo AppCarreiraJogo.lua 0.4: feche e abra o PES de novo para carregar.
