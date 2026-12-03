@@ -622,8 +622,9 @@ def observar(state, pool, ctx, elenco, hoje, partidas, meu_tid, engine=None, clu
 
 
 # ---------------------------------------------------------------- diretor de futebol (compras)
-def indicar(state, cand_id, hoje, meu_tid, clube, engine=None, ctx=None):
-    """O técnico indica um candidato do último relatório; o diretor abre a negociação."""
+def indicar(state, cand_id, hoje, meu_tid, clube, engine=None, ctx=None, emprestimo=False):
+    """O técnico indica um candidato do último relatório; o diretor abre a negociação.
+    emprestimo=True (4.37): pede o jogador emprestado até o fim da temporada (paga só uma taxa)."""
     m = _m(state)
     cand = None
     fontes = [rel['candidatos'] for rel in reversed(m['relatorios'])]
@@ -652,15 +653,23 @@ def indicar(state, cand_id, hoje, meu_tid, clube, engine=None, ctx=None):
         pedida = 1.0 if cand['time_id'] is None else 1.0 + financas_clubes.indice(cand['time_id']) / 200
         custo = int(round(valor * pedida * r.uniform(0.95, 1.2), -4)) if cand['time_id'] is not None else 0
         salario = int(round(max(valor * 0.12, 60_000) * r.uniform(0.9, 1.15), -3))
+    if emprestimo:
+        if cand['time_id'] is None:
+            raise ValueError('Jogador sem clube não pode vir emprestado: indique para contratar.')
+        custo = int(round(custo * 0.12, -4))           # taxa do empréstimo
+        cand = {**cand, 'chance': round(min(0.9, (cand.get('chance') or 0) + 0.1), 2)}
     dias = r.randint(*DIAS_NEGOCIACAO)
     n = {'id': _id(m, 'n'), 'jogador': {k: cand.get(k) for k in ('id', 'nome', 'pos', 'idade', 'cgj', 'time_id', 'clube',
                                                                     'stats', 'momento', 'ref')},
          'para': cand['para'], 'status': 'negociando', 'inicio': d2s(hoje), 'previsto': d2s(hoje + dt.timedelta(days=dias)),
          'chance': cand['chance'], 'custo': custo, 'salario': salario, 'motivo': None}
+    if emprestimo:
+        n['tipo'] = 'emprestimo'
     m['negociacoes'].append(n)
     mercado_reacoes.reagir(state, 'sondagem', n['jogador'], d2s(hoje), clube, cand.get('ref'))
-    _msg(engine, d2s(hoje), f'Negociação aberta: {cand["nome"]}',
-         f'Recebemos a sua indicação. Já fizemos o primeiro contato com '
+    _msg(engine, d2s(hoje), f'{"Pedido de empréstimo" if emprestimo else "Negociação aberta"}: {cand["nome"]}',
+         f'Recebemos a sua indicação{" para pedir o jogador emprestado até o fim da temporada" if emprestimo else ""}. '
+         f'Já fizemos o primeiro contato com '
          f'{"o " + cand["clube"] if cand["time_id"] is not None else "o empresário do jogador"} '
          f'e devemos ter uma resposta em até {dias} dias.', clube)
     return n
@@ -693,8 +702,10 @@ def _resolver_compra(state, m, n, hoje, meu_tid, orcamento, jan, engine, clube):
             m['caixa'][str(j['time_id'])]['saldo'] += n['custo']
         quando = 'Ele se apresenta agora, com a janela aberta.' if jan['aberta'] else \
             f'Ele chega quando a janela abrir ({_dbr(jan["abre"])}).'
-        _msg(engine, d2s(hoje), f'Contratação acertada: {j["nome"]}',
-             f'Negócio fechado com {j["nome"]} ({NOME_POS.get(n["para"], n["para"])}). {quando}', clube)
+        emp = n.get('tipo') == 'emprestimo'
+        _msg(engine, d2s(hoje), f'{"Empréstimo acertado" if emp else "Contratação acertada"}: {j["nome"]}',
+             f'{"Empréstimo fechado" if emp else "Negócio fechado"} com {j["nome"]} '
+             f'({NOME_POS.get(n["para"], n["para"])}){" até o fim da temporada" if emp else ""}. {quando}', clube)
     else:
         n['motivo'] = r.choice(MOTIVOS_FRACASSO[tipo]).format(clube=j['clube'])
         _msg(engine, d2s(hoje), f'Negociação encerrada: {j["nome"]}',
@@ -714,7 +725,9 @@ def acertar_agora(state, nid, hoje, meu_tid, engine, clube):
 
 
 def _comprometido(m):
-    return sum(n['custo'] for n in m['negociacoes'] if n['status'] in ('acertada', 'pronta'))
+    # 4.37: negócio já gravado no save (dinheiro já saiu do orçamento do jogo) não conta de novo
+    return sum(n['custo'] for n in m['negociacoes'] if n['status'] in ('acertada', 'pronta')
+               and not (n.get('no_jogo') or {}).get('gravado'))
 
 
 def _dbr(s):

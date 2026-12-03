@@ -1105,3 +1105,14 @@ VERSÃO 4.36.0 · backup antes de trocar o jogo (Gogosz Ultimate)
   tudo que o app pôs dentro da pasta do jogo (módulos do Sider, sider.ini, GOGOSZ\AppCarreira, uniformes do clube,
   clima dos estádios, torcida). Um LEIA-ME.txt na pasta explica o que é cada coisa.
 - Sistema > "Backup para o jogo novo" mostra onde ficou e tem o botão para fazer de novo.
+
+VERSÃO 4.37.0 · compras e empréstimos de volta ao save (EXPERIMENTAL, só no espaço de teste)
+- Agora o app escreve o negócio acertado do jeito completo que o próprio PES grava: contrato novo, oferta, listas de
+  acertados e de chegadas, negócios da temporada, histórico da negociação e notícia (antes era só a oferta, e por
+  isso o jogador não vinha e a carreira deixava de salvar). No dia da chegada o próprio jogo troca o jogador de clube.
+- Vale para compras, para pedir um jogador emprestado (botão novo "Pedir emprestado" no Mercado, paga só uma taxa)
+  e para emprestar um jogador nosso (Gestão > Empréstimos). Vendas continuam no menu Negociações do PES.
+- O dinheiro da compra sai do orçamento no mesmo save. Contrato de compra até 31/08 (dois anos; um ano para 32+).
+  Empréstimo até 31/08 da temporada.
+- Só no espaço de teste até você confirmar ("A transferência funcionou no jogo", no Mercado). Só grava com o PES
+  FECHADO: salve a carreira no PES, feche o jogo e o app grava sozinho.

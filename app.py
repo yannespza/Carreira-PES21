@@ -10,7 +10,7 @@ from core import marketing, ingame, cena, imprensa, tecnico, estudio, savedata, 
 from core import rivais, vestiario, estrutura, diretoria, retro, tecnico_carreira, ranking, medico, aovivo, sumulas
 from core import assessor, dirigentes, diretor, presidente, escalacao, posicao, copia_remota, mercado
 from core import jogovivo, imprensa_jogadores, janela_pes, backup_jogo
-from core import mundo_vivo, mecanicas, piloto
+from core import mundo_vivo, mecanicas, piloto, negocios_ml
 from core import comissao, gestao_elenco, clube_eventos, premios, matchday, cidades, tribunal, dossie, fadiga, forca, bilheteria, museu, olheiros, financas_clubes, conselho
 from core.logos import LogoBank
 
@@ -1134,7 +1134,9 @@ class App:
                     log(traceback.format_exc())
             m_ = (self.state or {}).get('mercado') or {}
             if any(n.get('status') in ('acertada', 'pronta') and not n.get('no_jogo') for n in m_.get('negociacoes', [])) or \
-                    any(p.get('status') in ('aprovada', 'pronta') and not p.get('no_jogo') for p in m_.get('propostas', [])):
+                    any(p.get('status') in ('aprovada', 'pronta') and not p.get('no_jogo') for p in m_.get('propostas', [])) or \
+                    any(e.get('status') in ('acertado', 'pronta') and not e.get('no_jogo')
+                        for e in ((self.state or {}).get('elenco_gestao') or {}).get('emprestimos', [])):
                 try:
                     with LOCK:
                         self.transferencias_no_jogo()
@@ -2645,92 +2647,147 @@ class App:
                 'motivo': motivo, 'liberado': 'bola_parada' in CFG.get('gravacoes_confirmadas', []) or self.no_slot_teste()
                 or 'bola_parada' in CONFIRMADAS_NO_JOGO}
 
+    def _transf_manual(self, x, tipo, motivo=None):
+        """Negócio que o app não grava: o diretor manda nas mensagens o que fazer no menu do PES."""
+        st = self.state or {}
+        j = x.get('jogador') or x
+        nome = j.get('nome', '')
+        v = x.get('custo') if tipo in ('compra', 'emprestimo') else x.get('valor')
+        x['no_jogo'] = {'manual': True, 'em': st.get('data'), **({'motivo': motivo} if motivo else {})}
+        oque = {'compra': 'a compra', 'venda': 'a venda', 'emprestimo': 'o empréstimo',
+                'emprestimo_saida': 'o empréstimo'}[tipo]
+        txt = f"Acertei {oque} de {nome}" + (f" por {sim.fmt_eur(v)}" if v else '') + '. '
+        if motivo:
+            txt += f'Não consegui deixar pronto no save ({motivo}). '
+        txt += 'Para valer no jogo, faça a proposta (ou aceite a oferta) no menu Negociações do PES' + \
+               (' com esse valor.' if v else '.')
+        assunto = 'Faça no PES: ' + {'compra': 'contratar', 'venda': 'vender', 'emprestimo': 'pedir emprestado',
+                                     'emprestimo_saida': 'emprestar'}[tipo] + ' ' + nome
+        if self.engine:
+            self.engine.s.setdefault('mensagens', []).append(
+                {'id': self.engine._id(), 'data': st.get('data'), 'empresa': '__diretoria__',
+                 'de': 'Diretor de futebol · ' + self.clube(), 'assunto': assunto, 'texto': txt,
+                 'tipo': 'diretoria', 'oferta_id': None, 'lida': False})
+
+    def _destino_emprestimo(self, d, e, meu_idx):
+        """Índice do clube (na tabela do save) que recebe um jogador nosso emprestado: o destino sorteado pela
+        diretoria, ou outro da lista de clubes de empréstimo que exista na carreira e tenha vaga no elenco."""
+        nomes = [e.get('destino')] + [c for c in gestao_elenco.CLUBES_EMPRESTIMO if c != e.get('destino')]
+        for nome in nomes:
+            for tid in times.candidatos(nome or '', self.times.mapa)[:3]:
+                idx = negocios_ml.indice_do_clube(d, tid)
+                if idx is not None and idx != meu_idx and len(negocios_ml.elenco_clube(d, idx)) < 38:
+                    return idx, nome
+        return None, None
+
     def transferencias_no_jogo(self):
-        """4.29 (EXPERIMENTAL): negócio acertado pelo diretor vira um negócio 'acertado' do próprio jogo no save
-        (tabela de negócios). O jogo faz a troca de clube na data, como se você tivesse fechado pelo menu.
-        Só no espaço de teste até você marcar 'Funcionou no jogo' (tipo 'transferencia')."""
+        """4.37: negócio acertado pelo diretor vira um negócio acertado do próprio PES no save (contrato novo,
+        oferta, listas de acertados/chegadas, negócios da temporada, histórico e notícia, como o jogo grava). No dia
+        da chegada o jogo troca o jogador de clube. Compras e empréstimos (entrando e saindo); vendas continuam no
+        menu do PES. Só no espaço de teste até você marcar 'Funcionou no jogo' (tipo 'transferencia'); só com o PES
+        fechado (o jogo trabalha com a cópia da memória e salvaria por cima)."""
         car, st = self.career, self.state or {}
         if not car or not st.get('data'):
             return
         m = mercado._m(st)
+        g = gestao_elenco._g(st)
         compras = [n for n in m['negociacoes'] if n['status'] in ('acertada', 'pronta') and not n.get('no_jogo')]
         vendas = [p for p in m['propostas'] if p['status'] in ('aprovada', 'pronta') and not p.get('no_jogo')]
-        if not CFG.get('efetivar_transferencias', False):
-            # 4.35 (teste de 03/12): o PES deu o negócio escrito pelo app como concluído, mas o jogador não mudou de
-            # clube, e depois disso o jogo não conseguia mais salvar a carreira. Desligado: o app avisa o que o diretor
-            # acertou e você faz o negócio no menu do PES.
-            for x, tipo in [(n, 'compra') for n in compras] + [(p, 'venda') for p in vendas]:
-                j = x.get('jogador') or {}
-                v = x.get('custo') if tipo == 'compra' else x.get('valor')
-                x['no_jogo'] = {'manual': True, 'em': st.get('data')}
-                txt = (f"Acertei {'a compra' if tipo == 'compra' else 'a venda'} de {j.get('nome', '')} por {sim.fmt_eur(v or 0)}. "
-                       'Para valer no jogo, faça a proposta (ou aceite a oferta) no menu Negociações do PES com esse valor.')
-                assunto = f"Faça no PES: {'contratar' if tipo == 'compra' else 'vender'} {j.get('nome', '')}"
-                if self.engine:
-                    self.engine.s.setdefault('mensagens', []).append(
-                        {'id': self.engine._id(), 'data': st.get('data'), 'empresa': '__diretoria__',
-                         'de': 'Diretor de futebol · ' + self.clube(), 'assunto': assunto, 'texto': txt,
-                         'tipo': 'diretoria', 'oferta_id': None, 'lida': False})
-            if compras or vendas:
-                self.status['aviso'] = 'Negócio acertado pelo diretor: faça a transferência no menu Negociações do PES (veja as mensagens).'
+        saidas = [e for e in g['emprestimos'] if e['status'] in ('acertado', 'pronta') and not e.get('no_jogo')]
+        hoje = sim.s2d(st['data'])
+        for e in list(saidas):
+            # empréstimos acertados antes da 4.37 (já feitos ou esquecidos): não viram mensagem nova
+            if e.get('resolvido') and (hoje - sim.s2d(e['resolvido'])).days > 15:
+                e['no_jogo'] = {'antigo': True}
+                saidas.remove(e)
+        if not (compras or vendas or saidas):
             return
         try:
             self.gravacao_liberada('transferencia')
+            liberada = CFG.get('efetivar_transferencias', True)
         except ValueError:
+            liberada = False
+        for p in vendas:
+            self._transf_manual(p, 'venda')
+        if not liberada:
+            for n in compras:
+                self._transf_manual(n, 'emprestimo' if n.get('tipo') == 'emprestimo' else 'compra')
+            for e in saidas:
+                self._transf_manual(e, 'emprestimo_saida')
+            self.status['aviso'] = 'Negócio acertado pelo diretor: faça a transferência no menu Negociações do PES (veja as mensagens).'
             return
-        if not (compras or vendas) or os.path.getmtime(car.path) != car.mtime:
+        if not (compras or saidas) or os.path.getmtime(car.path) != car.mtime:
             return
         if self.game_running():
-            # teste de 03/12: gravado com a carreira já aberta no PES, o negócio nunca chegou ao jogo (ele trabalha com
-            # a cópia da memória e salva por cima). Só grava com o PES fechado; o dinheiro sai junto.
-            nomes = ', '.join(x['jogador']['nome'] for x in compras + vendas)
+            nomes = ', '.join((x.get('jogador') or x)['nome'] for x in compras + saidas)
             self.status['aviso'] = (f'Negócio pronto ({nomes}). Para ele entrar no PES, SALVE a carreira no jogo e depois '
                                     'feche o PES: o app grava no save sozinho e aí você abre o PES e carrega a carreira.')
             return
-        hoje = sim.s2d(st['data'])
-        jan = mercado.janela(st, hoje)
-        quando = hoje + dt.timedelta(days=1) if jan.get('aberta') else sim.s2d(jan['abre'])
-        desfazer, feitos = [], []
+        d = car.sf.data
+        d_antes = bytes(d)
+        meu = savedata.team_index(d_antes, car.team_id)
+        fim_temp = dt.date(hoje.year if hoje.month < 9 else hoje.year + 1, 8, 31)
+        feitos = []
         for n in compras:
             j = n['jogador']
+            emp = n.get('tipo') == 'emprestimo'
             try:
-                desfazer += savedata.preparar_negocio_ids(car.sf.data, j['id'], j.get('time_id'), self.tid(),
-                                                          n.get('custo') or 0, quando, False)
-                feitos.append(('compra', n, j, n.get('custo') or 0))
-            except Exception as e:
-                n['no_jogo'] = {'erro': str(e)}
-                log('compra não foi para o save:', j.get('nome'), e)
-        for p in vendas:
-            j = p['jogador']
+                if meu is None:
+                    raise negocios_ml.Recusado('clube não achado no save')
+                custo = int(n.get('custo') or 0)
+                if emp:
+                    achado = negocios_ml.clube_do_jogador(d, j['id'])
+                    if not achado:
+                        raise negocios_ml.Recusado('jogador não está em um clube só')
+                    rem, info = negocios_ml.emprestimo(d, meu, j['id'], achado[0], False, custo, fim_temp, hoje)
+                else:
+                    anos = 1 if (j.get('idade') or 0) >= 32 else 2
+                    sal = max(int(n.get('salario') or 0), 30_000)
+                    rem, info = negocios_ml.compra(d, meu, j['id'], custo, sal, dt.date(fim_temp.year + anos, 8, 31), hoje)
+                negocios_ml.aplicar(d, rem)
+                if custo:
+                    car.debitar(custo)
+                feitos.append(('emprestimo' if emp else 'compra', n, j, custo, info))
+            except negocios_ml.Recusado as ex:
+                log('negócio não foi para o save:', j.get('nome'), ex)
+                self._transf_manual(n, 'emprestimo' if emp else 'compra', str(ex))
+        for e in saidas:
             try:
-                desfazer += savedata.preparar_negocio_ids(car.sf.data, j['id'], self.tid(), p.get('comprador_id'),
-                                                          p.get('valor') or 0, quando, True)
-                feitos.append(('venda', p, j, p.get('valor') or 0))
-            except Exception as e:
-                p['no_jogo'] = {'erro': str(e)}
-                log('venda não foi para o save:', j.get('nome'), e)
+                if meu is None:
+                    raise negocios_ml.Recusado('clube não achado no save')
+                outro, nome_dest = self._destino_emprestimo(d, e, meu)
+                if outro is None:
+                    raise negocios_ml.Recusado('nenhum clube de destino achado na carreira')
+                rem, info = negocios_ml.emprestimo(d, meu, e['id'], outro, True, 0, fim_temp, hoje)
+                negocios_ml.aplicar(d, rem)
+                e['destino'] = nome_dest
+                feitos.append(('emprestimo_saida', e, e, 0, info))
+            except negocios_ml.Recusado as ex:
+                log('empréstimo não foi para o save:', e.get('nome'), ex)
+                self._transf_manual(e, 'emprestimo_saida', str(ex))
         if not feitos:
             return
+        rot = {'compra': 'compra', 'emprestimo': 'empréstimo (chega)', 'emprestimo_saida': 'empréstimo (sai)'}
         try:
             car.write(os.path.join(DATA, 'backups_save'), log,
-                      'transferência: ' + ', '.join(f"{t} de {j['nome']}" for t, _x, j, _v in feitos))
-        except Exception as e:
-            for o, b_ in reversed(desfazer):
-                car.sf.data[o:o + len(b_)] = b_
-            log('transferência não gravada:', e)
+                      'transferência: ' + ', '.join(f"{rot[t]} de {j['nome']}" for t, _x, j, _v, _i in feitos))
+        except Exception as ex:
+            d[:] = d_antes
+            log('transferência não gravada:', ex)
+            self.status['erro'] = f'Transferência não gravada: {ex}'
             return
         self.save_mtime = car.mtime
-        for tipo, x, j, v in feitos:
-            x['no_jogo'] = {'em': st.get('data'), 'quando': sim.d2s(quando)}
-            if tipo == 'compra':
-                st.setdefault('debitos', []).append({'data': st.get('data'), 'valor': int(v), 'status': 'pendente',
-                                                     'motivo': f"compra de {j['nome']}", 'origem': 'transferencia'})
-            else:
-                self._receita(v, f"venda de {j['nome']}")
-        self.aplicar_creditos()
-        txt = ', '.join(f"{'chega' if t == 'compra' else 'sai'} {j['nome']}" for t, _x, j, _v in feitos)
-        self.status['aviso'] = (f"Transferência gravada no save ({txt}) para {quando.strftime('%d/%m/%Y')}. Carregue a "
-                                f"carreira no PES e avance até essa data.")
+        for tipo, x, j, v, info in feitos:
+            x['no_jogo'] = {'em': st.get('data'), 'quando': sim.d2s(info['chegada']), 'gravado': True,
+                            'oferta': info.get('oferta')}
+            if v:
+                st.setdefault('debitos', []).append({'data': st.get('data'), 'valor': int(v), 'status': 'aplicado',
+                                                     'aplicado_em': st.get('data'), 'origem': 'transferencia',
+                                                     'motivo': ('taxa de empréstimo de ' if tipo == 'emprestimo' else 'compra de ') + j['nome']})
+        quando = min(i['chegada'] for *_r, i in feitos)
+        txt = ', '.join(f"{'sai' if t == 'emprestimo_saida' else 'chega'} {j['nome']}" for t, _x, j, _v, _i in feitos)
+        self.status['aviso'] = (f"Negócio gravado no save ({txt}) para {quando.strftime('%d/%m/%Y')}. Abra o PES, carregue "
+                                f"a carreira e avance até essa data.")
         log('transferências gravadas:', txt)
 
     def _vivo_pags(self, lote, ok):
@@ -3259,7 +3316,7 @@ class App:
             return None
         try:
             v = mercado.view(st, sim.s2d(st['data']) if st.get('data') else None)
-            v['efetivar'] = 'nao' if not CFG.get('efetivar_transferencias', False) else 'sim' if 'transferencia' in CFG.get('gravacoes_confirmadas', []) else \
+            v['efetivar'] = 'nao' if not CFG.get('efetivar_transferencias', True) else 'sim' if 'transferencia' in CFG.get('gravacoes_confirmadas', []) else \
                 'teste' if self.no_slot_teste() else 'nao'
             v['no_teste'] = bool(self.no_slot_teste())
             if getattr(self, '_pool', None) is not None:
@@ -4399,9 +4456,10 @@ class H(BaseHTTPRequestHandler):
                         pool = A.pool_mercado()
                         mercado.buscar(A.state, pool, A.mercado_ctx(pool), body.get('filtros') or {}, A.tid())
                     elif u.path == '/api/mercado/indicar':
-                        mercado.indicar(A.state, int(body['id']), hoje, A.tid(), A.clube(), A.engine, ctx=A.mercado_ctx())
+                        mercado.indicar(A.state, int(body['id']), hoje, A.tid(), A.clube(), A.engine, ctx=A.mercado_ctx(),
+                                        emprestimo=bool(body.get('emprestimo')))
                     elif u.path == '/api/mercado/acertar_teste':
-                        if not CFG.get('efetivar_transferencias', False):
+                        if not CFG.get('efetivar_transferencias', True):
                             return self.send(400, {'erro': 'Transferência pelo app desligada: faça o negócio no menu do PES.'})
                         if not A.no_slot_teste():
                             return self.send(400, {'erro': 'Só no espaço de teste.'})
