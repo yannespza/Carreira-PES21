@@ -1116,3 +1116,13 @@ VERSÃO 4.37.0 · compras e empréstimos de volta ao save (EXPERIMENTAL, só no 
   Empréstimo até 31/08 da temporada.
 - Só no espaço de teste até você confirmar ("A transferência funcionou no jogo", no Mercado). Só grava com o PES
   FECHADO: salve a carreira no PES, feche o jogo e o app grava sozinho.
+
+VERSÃO 4.38.0 · negócio gravado com o PES no menu principal, regra dos rivais e teste da partida
+- Teste de 03/12: compra (Gabriel Delfim) e empréstimo (Wallace Yan) gravados pelo app chegaram no PES e a carreira
+  salvou normalmente.
+- Não precisa mais fechar o PES para o negócio ir para o save: salve a carreira, volte ao MENU PRINCIPAL do jogo e o
+  app grava sozinho. Depois é só carregar a carreira de novo. (Precisa reiniciar o PES uma vez para o módulo novo.)
+- Rivais (clássicos e os escolhidos à mão): comprar é sempre muito difícil e mais caro, e empréstimo só de jogador
+  bem jovem (até 21 anos). Os cartões do mercado mostram o selo "rival".
+- Experimento: durante as partidas o módulo do app anota quem fez cada gol e lê os jogadores em campo a cada ~15 s
+  (arquivos partida_gols.txt e partida_jogadores.bin em GOGOSZ\AppCarreira), para achar a energia ao vivo.

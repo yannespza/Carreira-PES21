@@ -2188,6 +2188,17 @@ class App:
 
 
     # ----- jogo aberto: o módulo AppCarreiraJogo.lua aplica na memória (sem recarregar a carreira) -----
+    def jogo_no_menu(self):
+        """4.38: PES aberto no MENU PRINCIPAL, sem carreira carregada, e voltou ao menu DEPOIS do último save
+        (módulo 0.15: evento context_reset do Sider). Aí gravar o save é seguro: o jogo lê o arquivo ao carregar."""
+        e = self.vivo_estado()
+        if not e.get('menu') or not self.career:
+            return False
+        try:
+            return e.get('menu_hora', 0) >= os.path.getmtime(self.career.path) - 1
+        except OSError:
+            return False
+
     def vivo_estado(self):
         if not CFG.get('pasta_jogo') or not CFG.get('jogo_vivo', True):
             return {'aberto': False, 'pronto': False}
@@ -2718,10 +2729,11 @@ class App:
             return
         if not (compras or saidas) or os.path.getmtime(car.path) != car.mtime:
             return
-        if self.game_running():
+        if self.game_running() and not self.jogo_no_menu():
             nomes = ', '.join((x.get('jogador') or x)['nome'] for x in compras + saidas)
-            self.status['aviso'] = (f'Negócio pronto ({nomes}). Para ele entrar no PES, SALVE a carreira no jogo e depois '
-                                    'feche o PES: o app grava no save sozinho e aí você abre o PES e carrega a carreira.')
+            self.status['aviso'] = (f'Negócio pronto ({nomes}). Para ele entrar no PES, SALVE a carreira no jogo e volte ao '
+                                    'menu principal (ou feche o PES): o app grava no save sozinho e aí você carrega a '
+                                    'carreira de novo.')
             return
         d = car.sf.data
         d_antes = bytes(d)
@@ -3138,7 +3150,12 @@ class App:
         teto, folha = din.get('teto_salario'), din.get('salario_anual')
         livre = (teto - folha) if (teto and folha is not None) else None
         hoje = sim.s2d(self.state['data']) if self.state and self.state.get('data') else None
-        return mercado.contexto(pool, self.tid(), self.elenco or [], orc, livre, self.mapa, hoje)
+        ctx = mercado.contexto(pool, self.tid(), self.elenco or [], orc, livre, self.mapa, hoje)
+        try:
+            ctx['rivais'] = set(self.rivais_ids())
+        except Exception:
+            ctx['rivais'] = set()
+        return ctx
 
     def mercado_processar(self, car):
         try:

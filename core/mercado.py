@@ -300,7 +300,17 @@ def custo_estimado(j, ctx):
         sal = max(sal * 0.5, j['salario_jogo'] * 1.15)   # para mudar, quer ganhar um pouco mais do que ganha
     if local_do_time(ctx.get('mapa'), j['time_id'])[0] == 'Europa':
         sal *= 1.8                       # salário europeu: para vir, quer ganhar parecido
+    if eh_rival(j, ctx):
+        pedida *= 1.4                    # rival só negocia com a gente por um preço bem acima
     return int(round(valor * pedida, -4)), int(round(sal, -3))
+
+
+IDADE_EMPRESTIMO_RIVAL = 21
+
+
+def eh_rival(j, ctx):
+    """Jogador de um rival do nosso clube (clássicos do app + rivais escolhidos à mão)."""
+    return j.get('time_id') is not None and j['time_id'] in ((ctx or {}).get('rivais') or ())
 
 
 def viabilidade(j, ctx):
@@ -360,6 +370,9 @@ def viabilidade(j, ctx):
     p = round(max(0.0, min(0.88, p)), 2)
     if p < 0.08:
         return 0.0, 'o clube dele não vende e ele não força a saída'
+    if eh_rival(j, ctx):
+        # regra do técnico: negócio com rival é sempre muito difícil
+        p = round(max(0.08, min(p * 0.4, 0.2)), 2)
     return p, None
 
 
@@ -481,7 +494,8 @@ def _cartao(j, ctx, extra=None):
             'habilidades': j.get('habilidades') or [], 'aptidoes': j.get('aptidoes') or {},
             'stats': j.get('stats') or {}, 'momento': f, 'momento_por': por, 'valor': custo, 'salario': sal,
             'valor_do_jogo': bool(j.get('valor_jogo')), 'na_lista': j.get('na_lista'), 'dias_lesao': j.get('dias_lesao'),
-            'contrato_ate': j.get('contrato_ate'),
+            'contrato_ate': j.get('contrato_ate'), 'rival': eh_rival(j, ctx),
+            'empresta': j.get('time_id') is not None and (not eh_rival(j, ctx) or (j.get('idade') or 99) <= IDADE_EMPRESTIMO_RIVAL),
             'chance': c, 'chance_texto': chance_texto(c) if c else 'Fora de alcance', 'nao': nao, **(extra or {})}
 
 
@@ -656,8 +670,14 @@ def indicar(state, cand_id, hoje, meu_tid, clube, engine=None, ctx=None, emprest
     if emprestimo:
         if cand['time_id'] is None:
             raise ValueError('Jogador sem clube não pode vir emprestado: indique para contratar.')
+        rival = eh_rival(cand, ctx)
+        if rival and (cand.get('idade') or 99) > IDADE_EMPRESTIMO_RIVAL:
+            raise ValueError(f"O {cand.get('clube') or 'clube dele'} é rival: só empresta para a gente jogador bem jovem "
+                             f"(até {IDADE_EMPRESTIMO_RIVAL} anos).")
         custo = int(round(custo * 0.12, -4))           # taxa do empréstimo
-        cand = {**cand, 'chance': round(min(0.9, (cand.get('chance') or 0) + 0.1), 2)}
+        bonus = round(min(0.2, (cand.get('chance') or 0) + 0.05), 2) if rival else \
+            round(min(0.9, (cand.get('chance') or 0) + 0.1), 2)
+        cand = {**cand, 'chance': bonus}
     dias = r.randint(*DIAS_NEGOCIACAO)
     n = {'id': _id(m, 'n'), 'jogador': {k: cand.get(k) for k in ('id', 'nome', 'pos', 'idade', 'cgj', 'time_id', 'clube',
                                                                     'stats', 'momento', 'ref')},

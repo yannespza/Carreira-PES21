@@ -22,7 +22,7 @@ LUA = r'''-- AppCarreiraJogo.lua (App de Carreira PES 21): leva ao jogo ABERTO o
 -- quando o jogo lê o orçamento (menu de Negociações, uma vez por sessão).
 -- Jogadores: registro de 0x17C B na memória (Cheat Table do xAranaktu); acha pelo par "nº de registro + id";
 -- seta em id+0x117 (bits 0-2), dias de lesão em id+0x118.
-local m = { version = "0.14" }
+local m = { version = "0.15" }
 local HOOK = "\x8B\x87\xF4\xCB\x6E\x01\x89\x45\xC4\x48\x8D\x55\xC4\x48\x8D\x4D\xD0"
 local TAM = __TAM__
 local ORC, ORC2 = 0x16ECBF4, 0x16ECC04
@@ -59,9 +59,15 @@ local function agora() return tostring(os.time and os.time() or 0) end
 
 local function i32(addr) return memory.unpack("i32", memory.read(addr, 4)) end
 
+-- 0.15: menu principal (sem carreira carregada). "context_reset" do Sider = o jogo voltou ao menu principal;
+-- qualquer arquivo do fluxo do Master League (common\script\flow\ML\...), uma partida ou o menu de Negociações
+-- = carreira carregada de novo. Na dúvida fica "carreira aberta" (o app só grava o save com menu=1).
+local menu, menu_hora = false, "0"
+
 local function sinal(b)
     escrever("jogo_vivo.txt", "versao=" .. m.version .. "\nsessao=" .. SESSAO .. "\nhora_unix=" .. agora() ..
-        "\nbase=" .. (b and memory.hex(b) or "") .. "\nsituacao=" .. situacao .. "\n")
+        "\nbase=" .. (b and memory.hex(b) or "") .. "\nsituacao=" .. situacao .. "\nmenu=" .. (menu and "1" or "0") ..
+        "\nmenu_hora=" .. menu_hora .. "\n")
 end
 
 local function copiar(b, pedido)
@@ -534,9 +540,143 @@ local function ler_todos(b)
     log("AppCarreiraJogo: " .. n .. " jogadores lidos da memória")
 end
 
+-- ---------------------------------------------------------------- 0.15: carreira fechada / aberta
+local function carreira_aberta(motivo)
+    if menu then
+        menu = false
+        log("AppCarreiraJogo: carreira carregada (" .. motivo .. ")")
+        sinal(base())
+    end
+end
+
+local function hook_valor()
+    if not data_addr then return nil end
+    return memory.read(data_addr, 8)
+end
+local menu_ref = nil
+
+function m.context_reset(ctx)
+    menu, menu_hora = true, agora()
+    menu_ref = hook_valor()
+    log("AppCarreiraJogo: menu principal")
+    sinal(base())
+end
+
+function m.make_key(ctx, filename)
+    if menu and filename then
+        local f = filename:lower()
+        if f:find("flow\\ml\\", 1, true) or f:find("flow/ml/", 1, true) then carreira_aberta(filename) end
+    end
+    return nil
+end
+
+-- ---------------------------------------------------------------- 0.15: experimento da partida (só leitura)
+-- Gols ao vivo: autor do último gol em [[[[exe+0x3700A68]+0]+0x48]+0x1C4] (achado no GolsJogador.lua do patch).
+-- Energia: blocos de jogadores da partida (raiz [exe+0x36F3DC8]; time do lado [raiz+(0xA3+lado)*40], 0xA8 + 40
+-- vagas de 0x128 B; config do jogador em campo [raiz+(0xF3+i)*40]), despejados a cada ~15 s para comparar.
+local MBI_LER = {[0x02] = true, [0x04] = true, [0x08] = true, [0x20] = true, [0x40] = true, [0x80] = true}
+local function legivel(a, n)
+    if type(a) ~= "number" or a < 0x10000 or a > 0x7FFFFFFF0000 then return false end
+    local mbi = ffi.new("MEMORY_BASIC_INFORMATION[1]")
+    if ffi.C.VirtualQuery(ffi.cast("void*", a), mbi, ffi.sizeof("MEMORY_BASIC_INFORMATION")) == 0 then return false end
+    if mbi[0].State ~= 0x1000 or not MBI_LER[mbi[0].Protect] then return false end
+    return a + n <= num(mbi[0].BaseAddress) + tonumber(mbi[0].RegionSize)
+end
+local function ptr(a)
+    if not legivel(a, 8) then return nil end
+    local v = memory.unpack("u64", memory.read(a, 8))
+    if v and v > 0x10000 and v < 0x7FFFFFFF0000 then return v end
+    return nil
+end
+local exe = nil
+local function exe_base()
+    if not exe and memory.get_process_info then
+        local pi = memory.get_process_info()
+        if pi and pi.base then exe = num(pi.base) end
+    end
+    return exe
+end
+
+local partida = nil
+function m.set_teams(ctx, home, away)
+    carreira_aberta("partida")
+    partida = {home = home, away = away, placar = 0, dumps = 0, quadro = quadro}
+    escrever("partida_gols.txt", "home=" .. tostring(home) .. " away=" .. tostring(away) .. " hora_unix=" .. agora() .. "\n")
+    local f = io.open(PASTA .. "partida_jogadores.bin", "wb")
+    if f then f:close() end
+end
+
+local function relogio()
+    local st = match and match.stats and match.stats()
+    if not st then return nil end
+    return st
+end
+
+local function anotar(txt)
+    local f = io.open(PASTA .. "partida_gols.txt", "a")
+    if f then f:write(txt .. "\n"); f:close() end
+end
+
+local function gols_vivo(st)
+    local tot = (st.home_score or 0) + (st.away_score or 0)
+    if tot <= partida.placar then return end
+    partida.placar = tot
+    local e = exe_base()
+    local pid = nil
+    if e then
+        local p1 = ptr(e + 0x3700A68)
+        local p2 = p1 and ptr(p1)
+        local p3 = p2 and ptr(p2 + 0x48)
+        if p3 and legivel(p3 + 0x1C4, 4) then pid = memory.unpack("u32", memory.read(p3 + 0x1C4, 4)) end
+    end
+    anotar(string.format("gol %d-%d %02d:%02d periodo=%s autor=%s", st.home_score or 0, st.away_score or 0,
+        st.clock_minutes or 0, st.clock_seconds or 0, tostring(st.period), tostring(pid)))
+end
+
+local function despejar(st)
+    if partida.dumps >= 400 then return end
+    local e = exe_base()
+    local raiz = e and ptr(e + 0x36F3DC8)
+    if not raiz then return end
+    local f = io.open(PASTA .. "partida_jogadores.bin", "ab")
+    if not f then return end
+    local cab = function(tipo, idx, n)
+        return "PJ" .. string.char(tipo, idx) .. memory.pack("u32", tonumber(agora()) or 0) ..
+            memory.pack("u16", st.clock_minutes or 0) .. memory.pack("u16", st.clock_seconds or 0) .. memory.pack("u32", n)
+    end
+    for lado = 0, 1 do
+        local t = ptr(raiz + (0xA3 + lado) * 40)
+        local n = 0xA8 + 40 * 0x128
+        if t and legivel(t, n) then f:write(cab(1, lado, n) .. memory.read(t, n)) end
+    end
+    for i = 0, 21 do
+        local c = ptr(raiz + (0xF3 + i) * 40)
+        if c and legivel(c, 0x200) then f:write(cab(2, i, 0x200) .. memory.read(c, 0x200)) end
+    end
+    f:close()
+    partida.dumps = partida.dumps + 1
+end
+
 function m.display_frame(ctx)
     quadro = quadro + 1
+    if partida and quadro % 120 == 60 then
+        local st = relogio()
+        if st then
+            gols_vivo(st)
+            local rel = (st.period or 0) * 10000 + (st.clock_minutes or 0) * 60 + (st.clock_seconds or 0)
+            if quadro - partida.quadro >= 900 and rel ~= partida.rel then
+                partida.quadro, partida.rel = quadro, rel
+                despejar(st)
+            end
+        end
+    end
     if quadro % 120 ~= 0 then return end
+    if menu then
+        -- o jogo leu o orçamento (menu de Negociações) depois de voltar ao menu: carreira carregada
+        if data_addr and hook_valor() ~= menu_ref then carreira_aberta("Negociações") end
+        if menu and quadro % 600 == 0 then sinal(base()) end
+        if menu then return end
+    end
     -- 0.14: só procura o Master League depois de o jogo carregar (~1 min) e só com dica nova do app: varrer a
     -- memória enquanto o PES ainda está abrindo podia pegar uma região sendo liberada
     if not base() and quadro >= 3600 and quadro % 600 == 0 then achar_base() end
@@ -563,12 +703,15 @@ end
 function m.overlay_on(ctx)
     local b = base()
     return "App Carreira · jogo aberto " .. m.version .. "\nMaster League na memória: " ..
-        (b and memory.hex(b) or "abra o menu de Negociações uma vez") .. "\nSituação: " .. situacao
+        (b and memory.hex(b) or "abra o menu de Negociações uma vez") .. "\nSituação: " .. situacao ..
+        (menu and "\nMenu principal: o app pode gravar o save" or "") ..
+        (partida and ("\nPartida: " .. partida.dumps .. " leituras, placar " .. partida.placar) or "")
 end
 
 function m.init(ctx)
     PASTA = (ctx.sider_dir or ".\\") .. "GOGOSZ\\AppCarreira\\"
     SESSAO = agora()
+    menu, menu_hora = true, SESSAO        -- o jogo abre no menu principal, sem carreira carregada
     -- pedidos que já estavam lá quando o jogo abriu não valem (o save já tem tudo)
     local t = ler("aplicar_jogo.txt")
     ultimo_aplicar = t and t:match("id=(%d+)")
@@ -589,6 +732,7 @@ function m.init(ctx)
         cave = memory.allocate_codecave(128)
         data_addr = cave + 0x30
         memory.write(data_addr, memory.pack("u64", 0))
+        menu_ref = hook_valor()
         local volta = hook_addr + 17
         memory.write(cave, "\x48\x89\x3D\x29\x00\x00\x00" .. HOOK .. "\xFF\x25\x00\x00\x00\x00" .. memory.pack("u64", volta))
         memory.write(hook_addr, "\xFF\x25\x00\x00\x00\x00" .. memory.pack("u64", cave) .. "\x90\x90\x90")
@@ -597,6 +741,9 @@ function m.init(ctx)
     end
     ctx.register("display_frame", m.display_frame)
     ctx.register("overlay_on", m.overlay_on)
+    ctx.register("context_reset", m.context_reset)
+    ctx.register("livecpk_make_key", m.make_key)
+    ctx.register("set_teams", m.set_teams)
 end
 
 return m
@@ -674,7 +821,12 @@ def estado(pasta_jogo):
     out['energia'] = v >= (0, 10)
     out['todos'] = v >= (0, 11)
     out['bandeiras'] = v >= (0, 13)
-    out['pronto'] = out['aberto'] and bool(out.get('base'))
+    out['menu'] = out['aberto'] and v >= (0, 15) and out.get('menu') == '1'
+    try:
+        out['menu_hora'] = int(out.get('menu_hora') or 0)
+    except ValueError:
+        out['menu_hora'] = 0
+    out['pronto'] = out['aberto'] and bool(out.get('base')) and not out['menu']
     return out
 
 
