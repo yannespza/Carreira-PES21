@@ -13,7 +13,9 @@ from core import jogovivo
 from core import comissao, gestao_elenco, clube_eventos, premios, matchday, cidades, tribunal, dossie, fadiga, forca, bilheteria, museu, olheiros, financas_clubes, conselho
 from core.logos import LogoBank
 
-PORT = 8765
+# 4.17.2: era 8765, a mesma do HS3 Companion (app do Hunting Simulator 3). Com um aberto, abrir o outro mostrava a
+# janela do primeiro. Cada app tem a sua porta agora.
+PORT = 8775
 TESTE_SUFIXO = ' - TESTE'          # ficha do app para o espaço de teste (separada da carreira de verdade)
 DATA = os.path.join(APP_DIR, 'data')
 LOG_PATH = os.path.join(DATA, 'app.log')
@@ -4010,7 +4012,20 @@ def main():
     srv = Servidor(('127.0.0.1', PORT), H)
     A.server = srv
     print('\n  App de Carreira rodando em', url, '\n')
-    if '--sem-navegador' not in sys.argv and '--reiniciar' not in sys.argv:
+    # 4.17.2: a porta mudou (8765 → 8775). A janela aberta antes da atualização recarrega no endereço antigo, que
+    # não responde mais: na primeira vez com a porta nova o app abre uma janela nova (feche a antiga).
+    porta_arq = os.path.join(DATA, 'porta.txt')
+    try:
+        porta_antes = open(porta_arq, encoding='utf-8').read().strip()
+    except OSError:
+        porta_antes = ''
+    try:
+        with open(porta_arq, 'w', encoding='utf-8') as f:
+            f.write(str(PORT))
+    except OSError:
+        pass
+    mudou_porta = porta_antes != str(PORT)
+    if '--sem-navegador' not in sys.argv and ('--reiniciar' not in sys.argv or mudou_porta):
         threading.Timer(0.8, lambda: abrir_janela(url)).start()
     srv.serve_forever()
 

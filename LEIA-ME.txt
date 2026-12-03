@@ -814,3 +814,9 @@ VERSÃO 4.17.1 · lesionado sai da escalação com o jogo aberto
 - A mensagem do médico dentro do jogo ainda só chega se você recarregar a carreira (a caixa de mensagens não foi
   achada na memória).
 - Módulo AppCarreiraJogo.lua 0.4: feche e abra o PES de novo para carregar.
+
+VERSÃO 4.17.2 · não abre mais o app do Hunting Simulator 3
+- Corrigido: com o HS3 Companion aberto, abrir o App de Carreira mostrava a janela do HS3 (e o contrário). Os dois
+  usavam a mesma porta (8765). O App de Carreira agora usa a porta 8775.
+- Depois da atualização, o tema e o som do app voltam ao padrão uma vez (ficavam guardados junto com a porta antiga).
+- Logo depois desta atualização o app abre uma janela nova. A janela antiga vai mostrar que não conectou: pode fechá-la.
