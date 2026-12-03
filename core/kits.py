@@ -7,8 +7,8 @@ from . import ftex
 # As 6 posições de patrocínio no molde dos uniformes do Palmeiras (textura 2048x2048).
 # Cada posição pode ter mais de um lugar na textura (pares e lados repetidos do molde).
 # cx, cy = centro; w, h = tamanho máximo (no sentido de leitura do logo); rot = giro em graus (anti-horário)
-MANGA_TRAS_DIR = (651, 885, 120, 90, -90, 1)
-MANGA_TRAS_ESQ = (1394, 885, 120, 90, 90, -1)
+MANGA_TRAS_DIR = (651, 890, 150, 62, 180, 1)
+MANGA_TRAS_ESQ = (1394, 890, 150, 62, 180, -1)
 SLOTS = {
     'peito':        {'nome': 'Peito (master)',          'valor_base': 20_200_000,
                      'lugares': [(1024, 1330, 430, 150, 0)], 'vista': 'frente'},
@@ -18,9 +18,8 @@ SLOTS = {
                      # manga direita: frente (3R) e trás (1R) · manga esquerda: frente (7R) e trás (6R)
                      # o último número espelha a inclinação entre os lados. A trás da manga direita ficava em
                      # y=780, fora do painel da manga (faixa do ombro): no jogo saía dobrada e espelhada (03/12/2026)
-                     # Trás: na textura a altura (y) dá a volta no braço e a largura (x) corre ao longo dele;
-                     # deitado (giro 0) o logo de trás saía de lado para quem olha por trás. Girado 90° fica
-                     # em pé (direita −90, esquerda +90), com o comprimento dando a volta no braço (03/12/2026)
+                     # Trás: na vertical como o da frente (ao longo do braço), mas virado 180° em relação a ele,
+                     # para ler de quem olha por trás sem ficar espelhado (pedido de 03/12/2026)
                      'lugares': [(651, 1010, 150, 62, 0, 1), MANGA_TRAS_DIR,
                                  (1394, 1010, 150, 62, 0, -1), MANGA_TRAS_ESQ], 'vista': 'mangas'},
     'costas':       {'nome': 'Costas (alto)',            'valor_base': 4_470_000,
@@ -124,10 +123,11 @@ def _lum(rgb):
 
 
 # sobe quando a forma de desenhar os logos no uniforme muda: o app pede para reaplicar
-VERSAO_DESENHO = 4
+VERSAO_DESENHO = 5
 NOTA_DESENHO = {2: 'logos redesenhados (letras brancas e placas como a da Condor não somem mais)',
                 3: 'logo da manga direita (parte de trás) no lugar certo',
-                4: 'logos da parte de trás das mangas em pé, para ler de quem olha por trás'}
+                4: 'logos da parte de trás das mangas em pé, para ler de quem olha por trás',
+                5: 'logos da parte de trás das mangas na vertical, virados para ler de trás'}
 
 CORES = {'branco': (255, 255, 255), 'verde': (0, 100, 55), 'vermelho': (220, 30, 40), 'azul': (15, 60, 145),
          'preto': (25, 25, 25)}

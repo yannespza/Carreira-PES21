@@ -120,10 +120,10 @@ class Times:
                 lug = ((t.get('slots') or {}).get('mangas') or {}).get('lugares') or []
                 mudou = False
                 for i, l in enumerate(lug):
-                    if list(l[:2]) in ([651, 780], [651, 890]) and l[4] == 0:
+                    if list(l[:2]) in ([651, 780], [651, 890], [651, 885]) and list(l) != list(kits.MANGA_TRAS_DIR):
                         lug[i] = list(kits.MANGA_TRAS_DIR)
                         mudou = True
-                    elif list(l[:2]) == [1394, 890] and l[4] == 0:
+                    elif list(l[:2]) in ([1394, 890], [1394, 885]) and list(l) != list(kits.MANGA_TRAS_ESQ):
                         lug[i] = list(kits.MANGA_TRAS_ESQ)
                         mudou = True
                 if mudou:

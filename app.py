@@ -264,6 +264,9 @@ def team_names():
     return names
 
 
+# gravações que você já conferiu no PES (não precisam mais passar pelo espaço de teste)
+CONFIRMADAS_NO_JOGO = ['formacao', 'lesao_jogo']   # formação/tática (21/11) e lesão no jogo (03/12/2026)
+
 class App:
     def __init__(self):
         self.logos = LogoBank(APP_DIR, CFG.get('pasta_logos', ''))
@@ -846,7 +849,7 @@ class App:
                         'atual': bool(self.save_path) and os.path.basename(self.save_path) == nome,
                         'principal': CFG.get('slot_principal') == nome, 'teste': CFG.get('slot_teste') == nome})
         return {'pasta': pasta, 'espacos': out, 'teste': CFG.get('slot_teste'), 'principal': CFG.get('slot_principal'),
-                'no_teste': self.no_slot_teste(), 'confirmadas': CFG.get('gravacoes_confirmadas', [])}
+                'no_teste': self.no_slot_teste(), 'confirmadas': CONFIRMADAS_NO_JOGO + CFG.get('gravacoes_confirmadas', [])}
 
     def criar_slot_teste(self, destino):
         """Copia o save da carreira atual para outro espaço e passa o app para ele."""
@@ -897,7 +900,7 @@ class App:
 
     def gravacao_liberada(self, tipo):
         """Gravação nova (ainda não testada no jogo): só no espaço de teste até você confirmar que funcionou."""
-        if tipo in CFG.get('gravacoes_confirmadas', []) or self.no_slot_teste():
+        if tipo in CONFIRMADAS_NO_JOGO or tipo in CFG.get('gravacoes_confirmadas', []) or self.no_slot_teste():
             return
         raise ValueError('Essa gravação ainda não foi testada no jogo. Crie o espaço de teste na aba Sistema, '
                          'grave lá, carregue esse espaço no PES e confira. Depois marque "Funcionou no jogo".')
@@ -1448,7 +1451,7 @@ class App:
             'retro': ret, 'tecnico': {**tecnico_carreira.view(tecnico_carreira.carregar(DATA)),
                                       'arquivadas': tecnico_carreira.arquivadas(DATA)},
             'medico': {**self._medico_view(st, hoje),
-                       'no_jogo_confirmado': 'lesao_jogo' in CFG.get('gravacoes_confirmadas', []),
+                       'no_jogo_confirmado': 'lesao_jogo' in CONFIRMADAS_NO_JOGO + CFG.get('gravacoes_confirmadas', []),
                        'no_jogo_teste': bool(self.no_slot_teste())},
             'energia': medico.view_energia(st, getattr(self, 'energia', {}) or {}, self.elenco),
             'ranking': self.ranking_view(),

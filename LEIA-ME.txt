@@ -743,3 +743,9 @@ VERSÃO 4.14.4 · lesão no jogo: achado o contador de dias do PES (em teste)
 - O quadro "Fora no jogo" passou a usar esse contador: Giay e Kauan Lima não aparecem mais como lesionados no jogo
   (o PES não estava contando) e o botão "Aplicar no jogo" volta para eles. Aplique de novo e confira no PES.
 - Continua só no ESPAÇO DE TESTE até você apertar "Funcionou no jogo".
+
+VERSÃO 4.14.5 · mangas e fim do teste obrigatório
+- Lesão no jogo funcionou no seu teste: agora vale também na carreira principal, sem passar pelo espaço de teste.
+- Táticas/formações: não pedem mais o teste no espaço de teste. Montou, mandou para o jogo.
+- Uniformes: o logo da parte de trás das mangas volta a ficar na vertical, como o da frente, mas virado ao
+  contrário dele, para ler de quem olha por trás sem ficar espelhado. O app regrava os uniformes sozinho.
