@@ -1069,3 +1069,15 @@ VERSÃO 4.32.0 · dois monitores: o PES não minimiza quando você clica no app
 VERSÃO 4.32.1 · espaço de teste sempre à vista
 - Aba Sistema: a caixa "Espaço de teste" agora fica sempre aberta, logo abaixo de "Gravação no save" (antes ficava
   fechada, mais embaixo, e se fechava sozinha quando a tela se atualizava).
+
+VERSÃO 4.33.0 · correções do teste de 03/12
+- Dinheiro repetido: com o PES aberto, o patrocínio ia para o orçamento do jogo, mas o app achava que o crédito
+  tinha se perdido quando o jogo salvava e creditava de novo a cada save. Corrigido.
+- Espaço de teste: o PES troca o nome do save quando grava ("Liga Master 07" vira "Liga Master 01") e o app passava
+  a usar uma ficha antiga, como se fosse carreira nova. Agora a ficha do teste segue a carreira de onde foi copiada.
+- Transferências: só são gravadas com o PES fechado. Gravadas com a carreira aberta, o jogo salvava por cima e o
+  jogador nunca chegava (o dinheiro saía assim mesmo). O aviso diz quando fechar o jogo.
+- Rescisão pelo app desligada: o PES só libera o jogador no fim da temporada.
+- Lista de transferências do PES: o app não mexe mais nela (só a marca na memória não põe o jogador na lista, e o
+  app chegava a tirar quem você tinha listado no jogo). "Colocar à venda" continua valendo para as propostas do app.
+- Dois monitores: o app tenta tirar a borda no máximo 3 vezes por abertura do PES; se o jogo desfaz, ele para e avisa.

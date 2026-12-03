@@ -1014,6 +1014,7 @@ class App:
         teste_json = self.career_state_path(self.career.slot_name + TESTE_SUFIXO, self.career.team_id)
         shutil.copyfile(self.state_path, teste_json)
         CFG['slot_teste'] = destino
+        CFG['slot_teste_nome'] = self.career.slot_name
         CFG['slot_principal'] = os.path.basename(origem)
         CFG['save_escolhido'] = alvo
         CFG['save_escolhido_em'] = time.time()
@@ -1179,7 +1180,12 @@ class App:
                 self.persist()
             self.usar_time(car.team_id or CFG.get('time_id'))
             self.save_path, self.save_mtime, self.career = path, m, car
-            sp = self.career_state_path(car.slot_name + (TESTE_SUFIXO if self.no_slot_teste(path) else ''), car.team_id)
+            # no espaço de teste o PES troca o nome do save ("Liga Master 07" vira "Liga Master 01" ao salvar):
+            # a ficha do app segue o nome da carreira de onde o teste foi copiado
+            if self.no_slot_teste(path):
+                sp = self.career_state_path((CFG.get('slot_teste_nome') or car.slot_name) + TESTE_SUFIXO, car.team_id)
+            else:
+                sp = self.career_state_path(car.slot_name, car.team_id)
             novo = False
             if sp != self.state_path or self.state is None:
                 self.state_path = sp
@@ -1201,7 +1207,10 @@ class App:
                 except Exception:
                     menos_jogos = False
             # ou o app guarda jogo com data depois da data do save (só pode ser de outra carreira)
-            futuro = bool(car.date) and any(str(p.get('data', '')) > car.date.isoformat()
+            lim = car.date.isoformat() if car.date else ''
+            if dv.get('data') and dv.get('save') and car.date and car.date >= sim.s2d(dv['save']):
+                lim = max(lim, str(dv['data']))     # o app andou com a data ao vivo: jogos até ela são desta carreira
+            futuro = bool(car.date) and any(str(p.get('data', '')) > lim
                                             for p in st.get('partidas', []) if isinstance(p, dict))
             if (volta and (car.date < sim.s2d(st['data']) - dt.timedelta(days=30) or menos_jogos)) or futuro:
                 arq = sp.replace('.json', time.strftime('_arquivo_%Y%m%d_%H%M%S.json'))
@@ -2306,20 +2315,27 @@ class App:
         Vale enquanto o jogo está aberto; salvando no PES, fica no save."""
         st, car = self.state, self.career
         T = getattr(self, 'todos_jogo', None)
-        if not st or not car or not T or not CFG.get('lista_venda_no_jogo', True):
+        # 4.33: o teste de 03/12 mostrou que só a marca na memória não põe o jogador na lista do PES; desligado até
+        # acharmos onde o jogo guarda a lista. E nunca tira do jogo quem você listou lá (antes o app tirava).
+        if not st or not car or not T or not CFG.get('lista_venda_no_jogo', False):
             return
         e = self.vivo_estado()
         if not e.get('pronto') or not e.get('bandeiras'):
             return
         meus = {j['id'] for j in self.elenco or []}
         quer = set((st.get('mercado') or {}).get('listados') or []) & meus
+        antes = set(st['lista_venda_quer']) if 'lista_venda_quer' in st else set(quer)
+        st['lista_venda_quer'] = sorted(quer)
         enviado = {int(k): v for k, v in (st.get('lista_venda_enviado') or {}).items()}
         mud = []
         for pid in meus:
             no_jogo = bool((T.get(pid) or {}).get('transferencia'))
             alvo = pid in quer
-            if no_jogo != alvo and enviado.get(pid) != alvo:
-                mud.append((pid, 0x11A, 0x02, alvo))
+            if alvo != (pid in antes):                    # você mudou no app: leva ao jogo
+                if no_jogo != alvo:
+                    mud.append((pid, 0x11A, 0x02, alvo))
+            elif no_jogo and not alvo and enviado.get(pid) is not False:
+                pass                                      # listado no próprio jogo: o app não mexe
         if not mud:
             return
         nomes = {j['id']: j['nome'] for j in self.elenco or []}
@@ -2566,6 +2582,9 @@ class App:
     def rescindir(self, pid):
         """EXPERIMENTAL (espaço de teste até confirmar, tipo 'rescisao'): o contrato termina amanhã no save; o clube
         paga metade dos salários que faltavam."""
+        # teste de 03/12: o contrato terminou na data, mas o PES manteve o jogador (o jogo só libera contrato vencido
+        # no fim da temporada). Desligado até termos uma rescisão feita pelo próprio jogo para copiar.
+        raise ValueError('A rescisão pelo app ainda não funciona no PES: o jogo só libera o jogador no fim da temporada.')
         self.gravacao_liberada('rescisao')
         car, st = self.career, self.state
         j = next((x for x in self.elenco or [] if x['id'] == pid), None)
@@ -2640,6 +2659,13 @@ class App:
         vendas = [p for p in m['propostas'] if p['status'] in ('aprovada', 'pronta') and not p.get('no_jogo')]
         if not (compras or vendas) or os.path.getmtime(car.path) != car.mtime:
             return
+        if self.game_running():
+            # teste de 03/12: gravado com a carreira já aberta no PES, o negócio nunca chegou ao jogo (ele trabalha com
+            # a cópia da memória e salva por cima). Só grava com o PES fechado; o dinheiro sai junto.
+            nomes = ', '.join(x['jogador']['nome'] for x in compras + vendas)
+            self.status['aviso'] = (f'Negócio pronto ({nomes}). Para ele entrar no PES, feche o jogo: o app grava no save '
+                                    'sozinho e aí você abre o PES e carrega a carreira.')
+            return
         hoje = sim.s2d(st['data'])
         jan = mercado.janela(st, hoje)
         quando = hoje + dt.timedelta(days=1) if jan.get('aberta') else sim.s2d(jan['abre'])
@@ -2686,6 +2712,19 @@ class App:
                                 f"carreira no PES e avance até essa data.")
         log('transferências gravadas:', txt)
 
+    def _vivo_pags(self, lote, ok):
+        """Parcelas de patrocínio que iam no lote: 'ok' = já estão no orçamento do jogo aberto."""
+        alvo = {(a, b, v) for a, b, v in lote.get('pags') or []}
+        if not alvo:
+            return
+        for c in (self.state or {}).get('contratos', []):
+            for pg in c.get('pagamentos', []):
+                if (c.get('id'), pg.get('data'), pg.get('valor')) in alvo and pg.get('vivo') == 'fila':
+                    if ok:
+                        pg['vivo'] = 'ok'
+                    else:
+                        pg.pop('vivo', None)
+
     def vivo_conferir(self):
         """Manda o próximo lote da fila e lê a resposta do módulo (chamado a cada volta do relógio do app)."""
         st = self.state or {}
@@ -2696,6 +2735,8 @@ class App:
         lote = fila[0]
         if not e.get('aberto') or e.get('sessao') != lote['sessao'] or time.time() - lote['criado'] > 180:
             log('jogo aberto: fila descartada (jogo fechado ou reaberto); vale ao recarregar a carreira')
+            for lt in fila:
+                self._vivo_pags(lt, False)
             st['vivo_fila'] = []
             return
         pasta = CFG['pasta_jogo']
@@ -2719,6 +2760,7 @@ class App:
                 return                        # o módulo ainda está procurando o plano de jogo na memória
         fila.pop(0)
         ok = r.get('resultado') == 'ok'
+        self._vivo_pags(lote, ok)
         reg = st.setdefault('vivo_hist', [])
         reg.append({'data': st.get('data'), 'hora': time.strftime('%d/%m %H:%M'), 'motivo': lote['motivo'], 'ok': ok,
                     'detalhe': r.get('motivo') or ', '.join(r.get('linhas') or []), 'conferidos': r.get('conferidos')})
@@ -3400,6 +3442,11 @@ class App:
             for pg in c['pagamentos']:
                 if pg['status'] != 'creditado':
                     continue
+                if pg.get('vivo') == 'fila':
+                    continue                      # ainda indo para o jogo aberto: espera a resposta do módulo
+                if pg.get('vivo') == 'ok':
+                    pg['status'] = 'confirmado'   # entrou no orçamento do jogo aberto; o save do jogo já traz
+                    continue
                 if money['rec_patrocinio'] >= pg['esperado'] - 100:
                     pg['status'] = 'confirmado'
                     log('crédito confirmado no jogo:', c['empresa'], pg['valor'])
@@ -3599,7 +3646,9 @@ class App:
         saiu = sum(x['valor'] for x in debs if x['valor'] > 0)
         entrou = -sum(x['valor'] for x in debs if x['valor'] < 0)
         if saiu:
-            de_onde = 'por decisão da diretoria' if any(x.get('origem') == 'diretor' and x['valor'] > 0 for x in debs) else 'para as obras de estrutura'
+            origens = {x.get('origem') for x in debs if x['valor'] > 0}
+            de_onde = ('por decisão da diretoria' if 'diretor' in origens else 'pela contratação' if 'transferencia' in origens
+                       else 'pela rescisão' if 'rescisao' in origens else 'para as obras de estrutura')
             partes.append(f'{sim.fmt_eur(saiu)} saíram do orçamento de transferências {de_onde}')
         if entrou:
             partes.append(f'{sim.fmt_eur(entrou)} de verba extra da diretoria entraram no orçamento de transferências')
@@ -3613,6 +3662,11 @@ class App:
         delta = money.get('orc_transf', 0) - orc_antes
         if delta and self.vivo_lote(d_antes, dinheiro=delta, motivo='dinheiro do clube'):
             self.status['aviso'] = ' e '.join(partes) + '. Levando também ao jogo aberto.'
+            # 4.33: o jogo aberto recebe só o orçamento; quando ele salvar, a receita de patrocínio do save fica a antiga.
+            # Sem esta marca o app achava que o crédito se perdeu e creditava de novo a cada save (dinheiro infinito).
+            for c, pg in pend:
+                pg['vivo'] = 'fila'
+            self.state['vivo_fila'][-1]['pags'] = [[c.get('id'), pg.get('data'), pg.get('valor')] for c, pg in pend]
 
 
     # ----- uniformes -----

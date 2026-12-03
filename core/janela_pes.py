@@ -157,30 +157,50 @@ def tirar_borda():
     r = wintypes.RECT()
     u.GetWindowRect(h, ctypes.byref(r))
     borda = bool(est & (WS_CAPTION | WS_THICKFRAME))
-    if not borda and (r.left, r.top, r.right - r.left, r.bottom - r.top) == mon[:4]:
-        return {'ok': True, 'feito': False}
+    antes = (r.left, r.top, r.right - r.left, r.bottom - r.top)
+    if not borda and antes == mon[:4]:
+        return {'ok': True, 'feito': False, 'hwnd': h}
+    motivo = ('borda ' if borda else '') + f'janela {antes[2]}x{antes[3]} em {antes[0]},{antes[1]}'
     novo = (est & ~(WS_CAPTION | WS_THICKFRAME | WS_MINIMIZEBOX | WS_MAXIMIZEBOX | WS_SYSMENU)) | WS_POPUP
     u.SetWindowLongPtrW(h, GWL_STYLE, novo)
     u.SetWindowLongPtrW(h, GWL_EXSTYLE, exe & ~WS_EX_BORDAS)
     # SWP_FRAMECHANGED | SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_SHOWWINDOW
     u.SetWindowPos(h, None, mon[0], mon[1], mon[2], mon[3], 0x0020 | 0x0004 | 0x0200 | 0x0040)
-    _ultimo.update(hora=time.time(), acao=f'sem borda {mon[2]}x{mon[3]}', erro=None)
-    return {'ok': True, 'feito': True, 'monitor': f'{mon[2]}x{mon[3]}'}
+    _ultimo.update(hora=time.time(), acao=f'sem borda {mon[2]}x{mon[3]}', erro=None, motivo=motivo)
+    return {'ok': True, 'feito': True, 'monitor': f'{mon[2]}x{mon[3]}', 'motivo': motivo, 'hwnd': h}
 
 
 def vigiar(cfg, log=None, intervalo=3.0):
-    """Laço de fundo: com cfg['pes_sem_borda'] ligado, tira a borda sempre que o PES abrir ou voltar a tê-la."""
+    """Laço de fundo: com cfg['pes_sem_borda'] ligado, tira a borda quando o PES abre (uma janela nova).
+    Se o jogo desfaz logo em seguida, tenta no máximo 3 vezes por janela e para: brigar com o jogo a cada
+    3 segundos (como na 4.32.0) faz a tela piscar e pode travar o jogo."""
     if os.name != 'nt':
         return
     erros = 0
+    tentativas = {}
     while True:
         time.sleep(intervalo)
         if not cfg.get('pes_sem_borda'):
+            tentativas.clear()
             continue
         try:
+            ctypes, wintypes, u, k = _api()
+            h = _janela(ctypes, wintypes, u, k)
+            if not h:
+                tentativas.clear()
+                _ultimo.pop('desistiu', None)
+                continue
+            if tentativas.get(h, 0) >= 3:
+                continue
             r = tirar_borda()
-            if r.get('feito') and log:
-                log('Janela do PES sem borda', r.get('monitor'))
+            if r.get('feito'):
+                tentativas[h] = tentativas.get(h, 0) + 1
+                if log:
+                    log('Janela do PES sem borda', r.get('monitor'), '| antes:', r.get('motivo'), '| vez', tentativas[h])
+                if tentativas[h] >= 3:
+                    _ultimo['desistiu'] = r.get('motivo')
+                    if log:
+                        log('janela_pes: o jogo desfaz a mudança; parei de insistir nesta janela')
             erros = 0
         except Exception as e:
             erros += 1
