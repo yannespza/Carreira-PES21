@@ -1081,3 +1081,9 @@ VERSÃO 4.33.0 · correções do teste de 03/12
 - Lista de transferências do PES: o app não mexe mais nela (só a marca na memória não põe o jogador na lista, e o
   app chegava a tirar quem você tinha listado no jogo). "Colocar à venda" continua valendo para as propostas do app.
 - Dois monitores: o app tenta tirar a borda no máximo 3 vezes por abertura do PES; se o jogo desfaz, ele para e avisa.
+
+VERSÃO 4.34.0 · borda do PES com permissão de administrador
+- O PES (com o Sider) roda como administrador, e o Windows não deixa um programa comum mexer na janela dele: por isso
+  a borda não saía. Em Sistema > "Dois monitores" aparece o botão "Permitir como administrador". O Windows pergunta
+  uma vez (responda Sim) e uma cópia pequena do app, com essa permissão, tira a borda do PES. Ela fecha junto com o app.
+  Depois disso, o Windows pergunta de novo sempre que o app abrir.

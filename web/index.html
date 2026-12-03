@@ -1052,8 +1052,11 @@ function pesBox(){const J=(SIS||{}).janela_pes||{};if(!J.windows)return '';
    <b>1)</b> abra o <b>Settings.exe</b> do PES e troque a tela para <b>Janela</b>, com a resolução do monitor do jogo;
    <b>2)</b> marque a opção acima. Sempre que o PES abrir, o app tira a borda e estica o jogo no monitor dele (fica igual à tela cheia).</p>
    ${J.minimizado?`<p style="font-size:13px;margin:6px 0 0">⚠️ O PES minimizou quando você saiu dele: ainda está em tela cheia. Faça o passo 1.</p>`:''}
+   ${(J.ultimo||{}).negado&&!(J.admin||{}).vivo?`<p style="font-size:13px;margin:8px 0 0">⚠️ O PES roda como <b>administrador</b> e o Windows não deixa o app mexer na janela dele. Clique abaixo: o Windows vai perguntar se o app pode fazer alterações; responda <b>Sim</b>. Depois disso ele pergunta uma vez sempre que o app abrir.</p><div style="margin-top:8px"><button class="lime" onclick="pesAdmin()">Permitir como administrador</button></div>`:''}
+   ${(J.admin||{}).vivo?`<p style="font-size:12px;color:var(--mut);margin:6px 0 0">🛡️ Permissão de administrador ativa${J.admin.acao?' · '+esc(J.admin.acao):''}</p>`:''}
    ${(J.ultimo||{}).desistiu?`<p style="font-size:13px;margin:6px 0 0">⚠️ O PES desfaz a mudança sozinho (${esc(J.ultimo.desistiu)}). O app parou de insistir para não atrapalhar o jogo.</p>`:''}
    ${J.erro||(J.ultimo||{}).erro?`<p style="font-size:12px;color:var(--mut)">Erro: ${esc(J.erro||J.ultimo.erro)}</p>`:''}</div>`}
+async function pesAdmin(){try{const r=await api('/api/sistema/pes_sem_borda_admin',{});toast(r.ok?'Responda Sim na pergunta do Windows.':'Não consegui pedir a permissão.');setTimeout(carregarSistema,4000)}catch(x){}}
 async function pesSemBorda(at){try{const r=await api('/api/sistema/pes_sem_borda',{ativo:at});
   toast(!at?'Desligado: o app não mexe mais na janela do PES.':r.feito?'Pronto: PES sem borda no monitor '+(r.monitor||'')+'.':r.motivo=='minimizado'?'O PES está em tela cheia. Troque para Janela no Settings.exe.':r.motivo=='PES fechado'?'Ligado. Quando o PES abrir, o app tira a borda.':'Ligado.');carregarSistema()}catch(x){}}
 function celBox(){const C=CEL;if(!C)return '';let qr='';

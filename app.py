@@ -964,7 +964,8 @@ class App:
                 'modulos': mods,
                 'briefing': self.briefing_texto(), 'aovivo': self.aovivo.estado(self.names),
                 'restauracoes': (self.state or {}).get('restauracoes', [])[-5:][::-1],
-                'janela_pes': {**janela_pes.estado(), 'ligado': bool(CFG.get('pes_sem_borda'))}}
+                'janela_pes': {**janela_pes.estado(), 'ligado': bool(CFG.get('pes_sem_borda')),
+                               'admin': janela_pes.ajudante_estado(), 'admin_ligado': bool(CFG.get('pes_sem_borda_admin'))}}
 
     # ----- espaço de teste (Etapa 0, regra 2) -----
     def no_slot_teste(self, caminho=None):
@@ -4852,6 +4853,11 @@ class H(BaseHTTPRequestHandler):
                 if u.path == '/api/sistema/restaurar':
                     A.restaurar_backup(body.get('id'))
                     return self.send(200, {'ok': True})
+                if u.path == '/api/sistema/pes_sem_borda_admin':
+                    CFG['pes_sem_borda'] = True
+                    CFG['pes_sem_borda_admin'] = True
+                    jsave(os.path.join(DATA, 'config.json'), CFG)
+                    return self.send(200, {'ok': janela_pes.iniciar_ajudante(DATA)})
                 if u.path == '/api/sistema/pes_sem_borda':
                     CFG['pes_sem_borda'] = bool(body.get('ativo'))
                     jsave(os.path.join(DATA, 'config.json'), CFG)
@@ -5123,6 +5129,12 @@ def main():
     threading.Thread(target=logos_watcher, daemon=True).start()
     threading.Thread(target=copia_watcher, daemon=True).start()
     threading.Thread(target=janela_pes.vigiar, args=(CFG, log), daemon=True).start()
+    janela_pes.preparar(DATA)
+    if os.name == 'nt' and CFG.get('pes_sem_borda') and CFG.get('pes_sem_borda_admin'):
+        try:
+            janela_pes.iniciar_ajudante(DATA)
+        except Exception:
+            log(traceback.format_exc())
     class Servidor(ThreadingHTTPServer):
         daemon_threads = True
 

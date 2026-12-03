@@ -166,6 +166,11 @@ def tirar_borda():
     u.SetWindowLongPtrW(h, GWL_EXSTYLE, exe & ~WS_EX_BORDAS)
     # SWP_FRAMECHANGED | SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_SHOWWINDOW
     u.SetWindowPos(h, None, mon[0], mon[1], mon[2], mon[3], 0x0020 | 0x0004 | 0x0200 | 0x0040)
+    depois = u.GetWindowLongPtrW(h, GWL_STYLE) & 0xFFFFFFFF
+    if borda and depois == est:
+        # o PES roda como administrador: o Windows não deixa um programa comum mexer na janela dele
+        _ultimo.update(hora=time.time(), negado=True, motivo=motivo)
+        return {'ok': False, 'motivo': 'negado', 'hwnd': h}
     _ultimo.update(hora=time.time(), acao=f'sem borda {mon[2]}x{mon[3]}', erro=None, motivo=motivo)
     return {'ok': True, 'feito': True, 'monitor': f'{mon[2]}x{mon[3]}', 'motivo': motivo, 'hwnd': h}
 
@@ -192,7 +197,14 @@ def vigiar(cfg, log=None, intervalo=3.0):
                 continue
             if tentativas.get(h, 0) >= 3:
                 continue
+            if _ajudante_vivo():
+                continue                         # a cópia com permissão de administrador cuida disso
             r = tirar_borda()
+            if r.get('motivo') == 'negado':
+                tentativas[h] = 3
+                if log:
+                    log('janela_pes: o PES roda como administrador; o app precisa de permissão para mexer na janela')
+                continue
             if r.get('feito'):
                 tentativas[h] = tentativas.get(h, 0) + 1
                 if log:
@@ -207,3 +219,102 @@ def vigiar(cfg, log=None, intervalo=3.0):
             _ultimo.update(erro=str(e))
             if erros in (1, 20) and log:
                 log('janela_pes:', e)
+
+
+# ---------------------------------------------------------------- 4.34: ajudante com permissão de administrador
+# O PES (com o Sider) roda como administrador e o Windows não deixa um programa comum mexer na janela dele.
+# O app abre uma cópia pequena deste arquivo como administrador (o Windows pergunta uma vez); ela vigia a janela
+# do PES e fecha sozinha quando o app fecha.
+_STATUS = None
+
+
+def _status_arq(pasta_data):
+    return os.path.join(pasta_data, 'janela_admin.json')
+
+
+def _ajudante_vivo():
+    if not _STATUS:
+        return False
+    try:
+        import json
+        st = json.load(open(_STATUS, encoding='utf-8'))
+        return time.time() - st.get('hora', 0) < 15
+    except Exception:
+        return False
+
+
+def ajudante_estado():
+    if not _STATUS:
+        return {}
+    try:
+        import json
+        st = json.load(open(_STATUS, encoding='utf-8'))
+        st['vivo'] = time.time() - st.get('hora', 0) < 15
+        return st
+    except Exception:
+        return {}
+
+
+def iniciar_ajudante(pasta_data):
+    """Abre o ajudante como administrador (o Windows mostra a pergunta de permissão)."""
+    global _STATUS
+    _STATUS = _status_arq(pasta_data)
+    if os.name != 'nt':
+        return False
+    if _ajudante_vivo():
+        return True
+    import ctypes
+    import sys
+    exe = sys.executable
+    w = os.path.join(os.path.dirname(exe), 'pythonw.exe')
+    if os.path.exists(w):
+        exe = w
+    args = f'"{os.path.abspath(__file__)}" --ajudante {os.getpid()} "{pasta_data}"'
+    r = ctypes.windll.shell32.ShellExecuteW(None, 'runas', exe, args, os.path.dirname(os.path.abspath(__file__)), 0)
+    return r > 32
+
+
+def preparar(pasta_data):
+    global _STATUS
+    _STATUS = _status_arq(pasta_data)
+
+
+def _ajudante(pid_pai, pasta_data):
+    import ctypes
+    import json
+    k = ctypes.windll.kernel32
+    k.OpenProcess.restype = ctypes.c_void_p
+    k.WaitForSingleObject.argtypes = (ctypes.c_void_p, ctypes.c_uint32)
+    pai = k.OpenProcess(0x00100000, False, int(pid_pai))       # SYNCHRONIZE
+    arq = _status_arq(pasta_data)
+    tentativas, ultimo = {}, None
+    while True:
+        if not pai or k.WaitForSingleObject(pai, 0) != 0x102:    # o app fechou
+            break
+        try:
+            ctypes_, wintypes, u, kk = _api()
+            _dpi(u)
+            h = _janela(ctypes_, wintypes, u, kk)
+            if h and tentativas.get(h, 0) < 3:
+                r = tirar_borda()
+                if r.get('feito'):
+                    tentativas[h] = tentativas.get(h, 0) + 1
+                    ultimo = {'acao': f"sem borda {r.get('monitor')}", 'antes': r.get('motivo'), 'vez': tentativas[h]}
+                elif r.get('motivo') == 'negado':
+                    tentativas[h] = 3
+                    ultimo = {'acao': 'negado mesmo como administrador'}
+            if not h:
+                tentativas.clear()
+        except Exception as e:
+            ultimo = {'erro': str(e)}
+        try:
+            json.dump({'hora': time.time(), **(ultimo or {})}, open(arq, 'w', encoding='utf-8'))
+        except Exception:
+            pass
+        time.sleep(3)
+
+
+if __name__ == '__main__':
+    import sys
+    if len(sys.argv) >= 4 and sys.argv[1] == '--ajudante':
+        _ajudante(sys.argv[2], sys.argv[3])
