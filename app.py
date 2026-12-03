@@ -4327,6 +4327,14 @@ class H(BaseHTTPRequestHandler):
                             return self.send(400, {'erro': 'Só no espaço de teste.'})
                         mercado.acertar_agora(A.state, body['id'], hoje, A.tid(), A.engine, A.clube())
                         A.transferencias_no_jogo()
+                    elif u.path == '/api/mercado/listar':
+                        lst = mercado._m(A.state).setdefault('listados', [])
+                        pid_ = int(body['id'])
+                        if body.get('on') and pid_ not in lst:
+                            lst.append(pid_)
+                        elif not body.get('on') and pid_ in lst:
+                            lst.remove(pid_)
+                        A.lista_venda_sincronizar()
                     elif u.path == '/api/mercado/cancelar':
                         mercado.cancelar(A.state, body['id'])
                     elif u.path == '/api/mercado/responder':

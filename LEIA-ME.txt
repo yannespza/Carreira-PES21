@@ -1038,3 +1038,7 @@ VERSÃO 4.30.0 · mais efeito dentro do jogo
 - Propostas que chegam pelo PES mostram a opinião do auxiliar, da diretoria e da torcida.
 - Tribunal: a suspensão já tira o jogador do plano de jogo do PES enquanto durar a pena.
 - Mais enxuto: Ranking e Temporadas agora ficam dentro de Clube > Carreira do técnico; a linha do tempo saiu do topo.
+
+VERSÃO 4.30.1 · botões para os testes
+- Elenco > Gestão > Conversa individual: "Colocar à venda" e "Tirar da venda" (com o PES aberto vai para a lista de
+  transferências do jogo) e, no espaço de teste, "A rescisão funcionou no jogo".
