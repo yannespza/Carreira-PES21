@@ -1042,6 +1042,12 @@ let CEL=null;
 const APK_URL='https://github.com/yannespza/Carreira-PES21/releases/download/android/CarreiraPES21.apk';
 async function celular(ativo,novo){if(!confirm(ativo?'Ligar o acesso pelo celular? O app reinicia. Na primeira vez o Windows pode perguntar se o Python pode usar a rede: marque "Redes privadas" e permita.':novo?'Gerar um link novo? O link antigo para de funcionar.':'Desligar o acesso pelo celular? O app reinicia.'))return;
   try{await api('/api/celular',{ativo,novo_codigo:!!novo});toast('Reiniciando o app…');setTimeout(()=>location.reload(),5000)}catch(x){}}
+function backupBox(){const B=(SIS||{}).backup||{};
+  return `<div class="box" style="margin-top:14px"><h3>Backup para o jogo novo <small>antes de desinstalar o PES</small></h3>
+   ${B.rodando?'<p>⏳ Copiando... pode levar alguns minutos.</p>':B.pasta?`<p style="font-size:14px">✅ Feito em <b>${esc(B.em||'')}</b> · ${B.mb||0} MB<br><code style="font-size:12px">${esc(B.pasta)}</code></p>${(B.erros||[]).length?`<p style="font-size:12px;color:var(--mut)">Não copiados: ${esc(B.erros.join(' | '))}</p>`:''}`:'<p>Ainda não feito.</p>'}
+   <p style="font-size:12px;color:var(--mut)">Copia o app inteiro (carreiras, configuração, uniformes, cópias do save), a pasta de saves do PES e tudo que o app pôs dentro da pasta do jogo. Fica numa pasta própria, fora da pasta do jogo.</p>
+   <button class="ghost" onclick="fazerBackup()" ${B.rodando?'disabled':''}>Fazer o backup ${B.pasta?'de novo':'agora'}</button></div>`}
+async function fazerBackup(){try{await api('/api/sistema/backup',{});toast('Backup começou.');setTimeout(carregarSistema,3000)}catch(x){}}
 function pesBox(){const J=(SIS||{}).janela_pes||{};if(!J.windows)return '';
   const st=!J.aberto?['vermelho','PES fechado']:J.minimizado?['vermelho','PES minimizado: ele está em tela cheia']
     :J.borda?['ambar','PES em janela com borda']:J.ocupa_monitor?['verde','PES sem borda, ocupando o monitor']:['ambar','PES em janela'];
@@ -1101,6 +1107,7 @@ function rSistema(){const el=$('sisBox');if(!el||!SIS)return;const G=SIS.gravaca
     :`<p style="font-size:13px;color:var(--mut)">O app copia o save da carreira atual (${esc(atual.arquivo||'')}, espaço ${atual.espaco||'—'}) para o espaço escolhido. O que estava lá fica guardado numa cópia de segurança. Feche o PES antes.</p>
       <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><select id="sisDest" style="flex:1;min-width:260px;padding:8px">${livresOpc}</select><button class="lime" onclick="sisTeste()">Criar espaço de teste</button></div>`}
     ${(T.confirmadas||[]).length?`<p style="font-size:12px;color:var(--mut);margin-top:10px">Gravações já testadas no jogo: ${T.confirmadas.map(x=>x=='bola_parada'?'capitão e batedores':x=='lesao_jogo'?'lesões do app no jogo':x).join(', ')}.</p>`:''}</div>
+  ${backupBox()}
   ${pesBox()}
   ${celBox()}
   <div class="box" style="margin-top:14px"><h3>Cópias de segurança <small>o app copia o save antes de cada gravação · guarda as 15 últimas</small></h3>

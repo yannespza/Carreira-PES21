@@ -9,7 +9,7 @@ from core import campeonatos, escudos, jogadores
 from core import marketing, ingame, cena, imprensa, tecnico, estudio, savedata, kits, sim, mundo, times, gestao, numeros
 from core import rivais, vestiario, estrutura, diretoria, retro, tecnico_carreira, ranking, medico, aovivo, sumulas
 from core import assessor, dirigentes, diretor, presidente, escalacao, posicao, copia_remota, mercado
-from core import jogovivo, imprensa_jogadores, janela_pes
+from core import jogovivo, imprensa_jogadores, janela_pes, backup_jogo
 from core import mundo_vivo, mecanicas, piloto
 from core import comissao, gestao_elenco, clube_eventos, premios, matchday, cidades, tribunal, dossie, fadiga, forca, bilheteria, museu, olheiros, financas_clubes, conselho
 from core.logos import LogoBank
@@ -964,6 +964,7 @@ class App:
                 'modulos': mods,
                 'briefing': self.briefing_texto(), 'aovivo': self.aovivo.estado(self.names),
                 'restauracoes': (self.state or {}).get('restauracoes', [])[-5:][::-1],
+                'backup': {**(CFG.get('backup_ultimate') or {}), 'rodando': _BACKUP['rodando']},
                 'janela_pes': {**janela_pes.estado(), 'ligado': bool(CFG.get('pes_sem_borda')),
                                'admin': janela_pes.ajudante_estado(), 'admin_ligado': bool(CFG.get('pes_sem_borda_admin'))}}
 
@@ -4874,6 +4875,9 @@ class H(BaseHTTPRequestHandler):
                 if u.path == '/api/sistema/restaurar':
                     A.restaurar_backup(body.get('id'))
                     return self.send(200, {'ok': True})
+                if u.path == '/api/sistema/backup':
+                    threading.Thread(target=fazer_backup_jogo, daemon=True).start()
+                    return self.send(200, {'ok': True})
                 if u.path == '/api/sistema/pes_sem_borda_admin':
                     CFG['pes_sem_borda'] = True
                     CFG['pes_sem_borda_admin'] = True
@@ -5084,6 +5088,25 @@ def celular_info():
             'codigo': CFG.get('celular_token') if escutando else None, 'endereco': f'{ip}:{PORT}' if ip else None}
 
 
+_BACKUP = {'rodando': False}
+
+
+def fazer_backup_jogo():
+    """Cópia de tudo que o app precisa (app, saves e o que ele pôs na pasta do jogo) numa pasta nova do mesmo disco."""
+    if _BACKUP['rodando']:
+        return
+    _BACKUP['rodando'] = True
+    try:
+        pasta_saves = CFG.get('pasta_saves') or (os.path.dirname(A.save_path) if getattr(A, 'save_path', None) else None)
+        r = backup_jogo.fazer(APP_DIR, DATA, CFG.get('pasta_jogo'), pasta_saves, CFG, log)
+        CFG['backup_ultimate'] = r
+        jsave(os.path.join(DATA, 'config.json'), CFG)
+    except Exception:
+        log(traceback.format_exc())
+    finally:
+        _BACKUP['rodando'] = False
+
+
 def reiniciar():
     subprocess.Popen([sys.executable, os.path.join(APP_DIR, 'app.py'), '--reiniciar'], cwd=APP_DIR)
     threading.Timer(0.3, lambda: os._exit(0)).start()
@@ -5151,6 +5174,8 @@ def main():
     threading.Thread(target=copia_watcher, daemon=True).start()
     threading.Thread(target=janela_pes.vigiar, args=(CFG, log), daemon=True).start()
     janela_pes.preparar(DATA)
+    if not CFG.get('backup_ultimate'):
+        threading.Thread(target=lambda: (time.sleep(25), fazer_backup_jogo()), daemon=True).start()   # 4.36: uma vez
     if os.name == 'nt' and CFG.get('pes_sem_borda') and CFG.get('pes_sem_borda_admin'):
         try:
             janela_pes.iniciar_ajudante(DATA)
