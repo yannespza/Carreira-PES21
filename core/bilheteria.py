@@ -49,6 +49,62 @@ def iniciar_socios(st, rec_socios_euros):
     return b['socios']
 
 
+# 4.28: campanhas de sócio e receita mensal da diferença de sócios (em relação ao começo do acompanhamento)
+MENSALIDADE_RS = 60
+CAMPANHAS = {
+    'desconto': {'nome': 'Mensalidade com desconto (3 meses)', 'custo': 250_000, 'imediato': 0.03, 'por_jogo': 0.004,
+                 'dias': 90, 'texto': 'Muita adesão, mas parte cancela quando o desconto acaba.'},
+    'experiencia': {'nome': 'Experiências exclusivas (treino aberto, visita ao vestiário)', 'custo': 600_000,
+                    'imediato': 0.05, 'por_jogo': 0.006, 'dias': 120, 'texto': 'Fideliza: quem entra fica.'},
+    'ingresso': {'nome': 'Prioridade em clássicos e finais', 'custo': 400_000, 'imediato': 0.04, 'por_jogo': 0.005,
+                 'dias': 120, 'texto': 'Sobe muito perto de jogo grande.'},
+}
+
+
+def campanha(st, tipo, hoje_s):
+    """Começa uma campanha de sócios: custo sai do orçamento de transferências (débito do app)."""
+    b = _cfg(st)
+    if tipo not in CAMPANHAS:
+        raise ValueError('Campanha desconhecida.')
+    atual = b.get('campanha')
+    if atual and atual.get('fim', '') >= hoje_s:
+        raise ValueError('Já tem uma campanha de sócios no ar.')
+    c = CAMPANHAS[tipo]
+    import datetime as _dt
+    fim = (_dt.date.fromisoformat(hoje_s) + _dt.timedelta(days=c['dias'])).isoformat()
+    antes = b['socios']
+    b['socios'] = int(b['socios'] * (1 + c['imediato']))
+    b['campanha'] = {'tipo': tipo, 'nome': c['nome'], 'inicio': hoje_s, 'fim': fim, 'antes': antes}
+    st.setdefault('debitos', []).append({'data': hoje_s, 'valor': c['custo'], 'status': 'pendente',
+                                         'motivo': f"campanha de sócios: {c['nome']}", 'origem': 'socios'})
+    return b['campanha']
+
+
+def receita_mensal(st, hoje_s):
+    """Uma vez por mês: a diferença de sócios para o começo vira receita (ou perda) no orçamento."""
+    b = _cfg(st)
+    if not b['socios']:
+        return None
+    b.setdefault('socios_base', b['socios'])
+    mes = hoje_s[:7]
+    if b.get('ult_mes') == mes:
+        return None
+    primeiro = b.get('ult_mes') is None
+    b['ult_mes'] = mes
+    hist = b.setdefault('socios_hist', [])
+    hist.append([hoje_s, b['socios']])
+    del hist[:-36]
+    if primeiro:
+        return None
+    dif = b['socios'] - b['socios_base']
+    v = int(round(dif * MENSALIDADE_RS / COTACAO, -3))
+    if abs(v) < 1000:
+        return None
+    st.setdefault('debitos', []).append({'data': hoje_s, 'valor': -v, 'status': 'pendente', 'origem': 'socios',
+                                         'motivo': f"sócios: {dif:+,} em relação ao começo ({mes})".replace(',', '.')})
+    return v
+
+
 def publico(st, faixa, crise, forma_boa):
     b = _cfg(st)
     lo, hi = FAIXAS[faixa]['ocup']
@@ -79,6 +135,10 @@ def processar(st, partidas, team_id, hoje_s, rivais_ids=()):
         rival = (p['visitante'] if casa else p['mandante']) in set(rivais_ids or [])
         # sócios: todo jogo conta
         r = random.Random(f'socios|{p["data"]}')
+        camp = b.get('campanha') or {}
+        if camp and camp.get('inicio', '') <= p['data'] <= camp.get('fim', ''):
+            extra = CAMPANHAS[camp['tipo']]['por_jogo'] * (2 if camp['tipo'] == 'ingresso' and rival else 1)
+            b['socios'] = int(b['socios'] * (1 + extra))
         if res == 'V':
             b['socios'] = int(b['socios'] * (1 + (0.012 if rival else 0.005) + r.random() * 0.003))
         elif res == 'D':
@@ -123,6 +183,8 @@ def view(st, prox, team_id):
     if casa:
         for k in FAIXAS:
             sim[k] = {'publico': publico(st, k, False, False), 'renda_rs': FAIXAS[k]['preco'] * publico(st, k, False, False)}
-    return {'socios': b['socios'], 'capacidade': b['capacidade'], 'faixas': FAIXAS, 'simulacao': sim,
+    return {'socios': b['socios'], 'socios_base': b.get('socios_base'), 'socios_hist': b.get('socios_hist', [])[-12:],
+            'campanha': b.get('campanha'), 'campanhas': CAMPANHAS, 'mensalidade_rs': MENSALIDADE_RS,
+            'capacidade': b['capacidade'], 'faixas': FAIXAS, 'simulacao': sim,
             'escolha': b['escolhas'].get(prox['data'], 'padrao') if casa else None, 'em_casa': casa,
             'jogos': [j for j in reversed(b['jogos']) if j.get('casa')][:10]}

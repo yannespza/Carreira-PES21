@@ -692,6 +692,22 @@ nav#nav a.on:before{background:var(--lime) !important;box-shadow:0 0 10px var(--
 .dm2{color:var(--mut)}
 @media(max-width:820px){.dash{grid-template-columns:1fr 1fr}}
 #estForm input{width:100%;margin-top:6px;padding:8px;font-size:20px;font-weight:700;background:var(--bg);color:var(--txt);border:1px solid var(--lime,#8CFF2E);border-radius:8px}
+
+/* ===== 4.28: celular (tela estreita): menu embaixo, conteúdo na largura toda ===== */
+@media(max-width:700px){
+  body{padding-left:0 !important;padding-bottom:78px !important}
+  nav#nav{top:auto !important;bottom:0 !important;left:0 !important;right:0 !important;width:auto !important;height:66px;
+    flex-direction:row !important;overflow-x:auto !important;overflow-y:hidden !important;border-right:0 !important;
+    border-top:1px solid var(--line) !important;padding:0 !important}
+  nav#nav a{min-width:70px;padding:8px 4px !important}
+  nav#nav a.on:before{top:0 !important;left:50% !important;width:38px !important;height:3px !important;margin:0 0 0 -19px !important}
+  header,.top{flex-wrap:wrap}
+  main{padding:10px !important}
+  .cards{grid-template-columns:1fr 1fr !important}
+  .kv{grid-template-columns:1fr !important}
+  .tl{overflow-x:auto;flex-wrap:nowrap;max-width:100vw}
+  html,body{overflow-x:hidden}
+}
 </style>
 </head>
 <body>
@@ -757,6 +773,7 @@ nav#nav a.on:before{background:var(--lime) !important;box-shadow:0 0 10px var(--
   <!-- PATROCÍNIOS -->
   <section id="t-patro" class="hidden">
     <div class="crumb">Início / Comercial / <b>Patrocínios e empresas</b></div>
+    <div class="tabs2 par" style="margin-bottom:10px"><a onclick="go('patro')" class="on">💼 Patrocínios</a><a onclick="go('fin')" class="">💰 Finanças</a></div>
     <div class="tabs2" id="ptabs"><a data-p="of" class="on">Propostas</a><a data-p="ct">Contratos</a><a data-p="hi">Histórico</a><a data-p="em">Empresas</a></div>
     <div id="p-of"></div>
     <div id="p-ct" class="hidden"></div>
@@ -855,6 +872,7 @@ nav#nav a.on:before{background:var(--lime) !important;box-shadow:0 0 10px var(--
 
   <section id="t-fin" class="hidden">
     <div class="crumb">Início / <b>Finanças</b></div>
+    <div class="tabs2 par" style="margin-bottom:10px"><a onclick="go('patro')" class="">💼 Patrocínios</a><a onclick="go('fin')" class="on">💰 Finanças</a></div>
     <div class="cards" id="finCards" style="margin-bottom:18px"></div>
     <div class="box" id="finGraf" style="margin-bottom:20px"></div>
     <div class="box" id="finPat" style="margin-bottom:20px"></div>
@@ -889,6 +907,7 @@ nav#nav a.on:before{background:var(--lime) !important;box-shadow:0 0 10px var(--
   <!-- NOTÍCIAS -->
   <section id="t-news" class="hidden">
     <div class="crumb">Início / <b>Mídia</b></div>
+    <div class="tabs2 par" style="margin-bottom:10px"><a onclick="go('news')" class="on">📰 Mídia</a><a onclick="go('msgs')" class="">✉️ Mensagens</a></div>
     <div class="tabs2" data-grp="m"><a data-sub="not" class="on">Notícias</a><a data-sub="col">Sala de imprensa</a><a data-sub="red">Redes sociais</a></div>
     <div id="m-col" class="hidden"><div class="box"><h3>Sala de imprensa <small id="colInfo"></small></h3><div id="sala"></div></div></div>
     <div id="m-not"><div id="newsList"></div></div><div id="mat" onclick="if(event.target.id=='mat')fecharMat()"></div>
@@ -898,6 +917,7 @@ nav#nav a.on:before{background:var(--lime) !important;box-shadow:0 0 10px var(--
   <!-- MENSAGENS -->
   <section id="t-msgs" class="hidden">
     <div class="crumb">Início / <b>Mensagens</b></div>
+    <div class="tabs2 par" style="margin-bottom:10px"><a onclick="go('news')" class="">📰 Mídia</a><a onclick="go('msgs')" class="on">✉️ Mensagens</a></div>
     <div class="inbox">
       <div class="box" style="padding:0;max-height:70vh;overflow:auto"><div class="mfold" id="mFold"></div><div id="msgList"></div></div>
       <div class="reader" id="reader"><div class="empty">Escolha uma mensagem.</div></div>
@@ -924,12 +944,13 @@ nav#nav a.on:before{background:var(--lime) !important;box-shadow:0 0 10px var(--
     <a data-t="elenco"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2 20c0-4 3-6 7-6s7 2 7 6"/><circle cx="17" cy="9" r="2.5"/><path d="M18 14c3 .5 4 2.5 4 5"/></svg><em>Elenco</em></a>
     <a data-t="jogo"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7l3 2.2-1.1 3.6h-3.8L9 9.2z"/><path d="M12 3v4M21 10.5l-6 -1.3M17.5 19l-3.6-6.2M6.5 19l3.6-6.2M3 10.5l6-1.3"/></svg><em>Jogo</em></a>
     <a data-t="hist"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18M5 21V10M19 21V10M9 21v-7M15 21v-7M2 10l10-6 10 6"/></svg><em>História</em></a>
-    <a data-t="fin"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v10M9.5 9.5c0-1.6 5-1.6 5 0s-5 3-5 4.6 5 1.6 5 0"/></svg><em>Finanças</em></a>
-    <a data-t="news"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/></svg><em>Mídia</em></a>
-    <a data-t="msgs"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg><em>Mensagens</em><span class="badge hidden" id="bMsg"></span></a>
+    <a data-t="fin" style="display:none"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v10M9.5 9.5c0-1.6 5-1.6 5 0s-5 3-5 4.6 5 1.6 5 0"/></svg><em>Finanças</em></a>
+    <a data-t="news"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/></svg><em>Mídia</em><span class="badge hidden" id="bMsg2"></span></a>
+    <a data-t="msgs" style="display:none"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg><em>Mensagens</em><span class="badge hidden" id="bMsg"></span></a>
     <a data-t="sis"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"/></svg><em>Sistema</em></a>
   </nav>
 
+<script src="/web/qrcode.js"></script>
 <script>
 let somOn=true, ultNaoLidas=null, actx=null;
 try{somOn=localStorage.getItem('som')!=='0'}catch(e){}
@@ -967,14 +988,27 @@ async function api(path,body){
   const r=await fetch(path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});
   const j=await r.json(); if(!r.ok){toast(j.erro||'Erro',true);throw j} return j;
 }
-function go(t){tab=t;document.querySelectorAll('#nav a').forEach(a=>a.classList.toggle('on',a.dataset.t==t));
+const NAVPAR={msgs:'news',fin:'patro'};
+function go(t){tab=t;document.querySelectorAll('#nav a').forEach(a=>a.classList.toggle('on',a.dataset.t==(NAVPAR[t]||t)));
   document.querySelectorAll('main>section').forEach(s=>s.classList.toggle('hidden',s.id!='t-'+t));
   if(t=='msgs'&&S&&S.mensagens.some(m=>!m.lida)) api('/api/mensagens/lidas',{}).then(load);
   if(t=='sis')carregarSistema();
   render();}
 // ---------- aba Sistema: segurança das gravações, espaço de teste, cópias, Sider
 let SIS=null,SISt=0;
-async function carregarSistema(){SISt=Date.now();try{SIS=await api('/api/sistema');if(document.activeElement&&document.activeElement.id=='sisDest')return;rSistema()}catch(e){}}
+let CEL=null;
+async function celular(ativo,novo){if(!confirm(ativo?'Ligar o acesso pelo celular? O app reinicia. Na primeira vez o Windows pode perguntar se o Python pode usar a rede: marque "Redes privadas" e permita.':novo?'Gerar um link novo? O link antigo para de funcionar.':'Desligar o acesso pelo celular? O app reinicia.'))return;
+  try{await api('/api/celular',{ativo,novo_codigo:!!novo});toast('Reiniciando o app…');setTimeout(()=>location.reload(),5000)}catch(x){}}
+function celBox(){const C=CEL;if(!C)return '';let qr='';
+  if(C.url&&window.qrcode){try{const q=qrcode(0,'M');q.addData(C.url);q.make();qr=q.createSvgTag({cellSize:5,margin:2})}catch(e){}}
+  return `<div class="box"><h3>Celular <small>acompanhe e decida pelo celular enquanto joga no PC</small></h3>
+   ${C.ativo&&C.url?`<div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap"><div style="background:#fff;padding:6px;border-radius:8px;line-height:0">${qr}</div>
+     <div><p style="margin:0 0 6px">Aponte a câmera do celular para o código (o celular precisa estar no mesmo Wi-Fi do PC).</p><code style="font-size:12px;word-break:break-all">${esc(C.url)}</code>
+     <div style="margin-top:10px;display:flex;gap:8px"><button class="ghost" onclick="celular(true,1)">Gerar link novo</button><button class="ghost" onclick="celular(false)">Desligar</button></div></div></div>
+     <p style="font-size:12px;color:var(--mut)">Só quem tem esse link entra. Se o celular não abrir, confira se o Windows deixou o Python usar a rede privada.</p>`
+   :C.ativo?`<p>Ligado, mas o app ainda não reiniciou ou o Windows bloqueou a rede. <button class="ghost" onclick="celular(true)">Tentar de novo</button></p>`
+   :`<p style="margin:0 0 10px">Abre o app no navegador do celular, pela rede de casa. Nada sai para a internet.</p><button class="lime" onclick="celular(true)">Ligar acesso pelo celular</button>`}</div>`}
+async function carregarSistema(){SISt=Date.now();try{CEL=await (await fetch('/api/celular')).json()}catch(e){}try{SIS=await api('/api/sistema');if(document.activeElement&&document.activeElement.id=='sisDest')return;rSistema()}catch(e){}}
 function rSistema(){const el=$('sisBox');if(!el||!SIS)return;const G=SIS.gravacao||{},T=SIS.slots||{},bks=SIS.backups||[];
   const cor={verde:'Pode gravar à vontade.',ambar:'O app grava normalmente. Com o selo verde (PES aberto e Negociações aberto uma vez), moral, dinheiro, lesões e plano de jogo entram na hora; sem ele, valem ao carregar a carreira. Desfazer e criar o espaço de teste pedem o jogo fechado.',vermelho:'Com a partida rolando o jogo segura a carreira na memória e grava por cima depois. O app guarda o que tiver para gravar e grava sozinho quando o jogo acabar.'};
   const dm=s=>s?s.slice(8,10)+'/'+s.slice(5,7)+'/'+s.slice(0,4):'—';
@@ -990,6 +1024,7 @@ function rSistema(){const el=$('sisBox');if(!el||!SIS)return;const G=SIS.gravaca
    ${(V.hist||[]).length?`<div style="margin-top:8px">${V.hist.map(h=>`<div class="sislin"><span>${h.ok?'✅':'⚠️'} <b>${esc(h.motivo||'')}</b><br><small>${esc(h.hora||'')} · ${esc(h.ok?'valeu no jogo aberto':(h.detalhe||'recusado'))}</small></span></div>`).join('')}</div>`:''}
    </div>`})()}
 
+  ${celBox()}
   <div class="box"><h3>Gravação no save <small>${esc(G.slot||'')}</small></h3>
     <div class="sislin"><span><i class="dot ${G.cor}"></i><b>${esc(G.texto||'')}</b></span></div>
     <p style="font-size:13px;color:var(--mut);margin-top:8px">${cor[G.cor]||''}</p></div>
@@ -1157,7 +1192,7 @@ function render(){
   $('sRead').textContent=S.save?S.save.lido_em:'—';
   const ks=S.status||{};$('sKits').textContent='Uniformes: '+(ks.kits=='trabalhando'?'atualizando…':ks.kits_msg||'—');
   const ab=S.ofertas.filter(o=>o.status=='aberta').length;$('bOf').textContent=ab;$('bOf').classList.toggle('hidden',!ab);
-  const nm=S.mensagens.filter(m=>!m.lida).length;$('bMsg').textContent=nm;$('bMsg').classList.toggle('hidden',!nm);
+  const nm=S.mensagens.filter(m=>!m.lida).length;$('bMsg').textContent=nm;$('bMsg').classList.toggle('hidden',!nm);$('bMsg2').textContent=nm;$('bMsg2').classList.toggle('hidden',!nm);
   if(ultNaoLidas!==null&&nm>ultNaoLidas){beep();toast('Nova mensagem de patrocinador.')} ultNaoLidas=nm;
   $('somBtn').textContent=somOn?'🔔':'🔕';
   // banners
@@ -1271,9 +1306,26 @@ function rConselho(){const el=$('conselhoBox');if(!el)return;const C=S.conselho;
    ${(C.eleicoes||[]).length?`<h4>Eleições</h4>${C.eleicoes.map(e=>`<div class="lin">${e.ano}: <b style="margin-left:6px">${e.vencedor=='situação'?'Situação':'Oposição'} venceu</b> <small style="margin-left:auto;color:var(--mut)">situação ${e.situacao}% · oposição ${e.oposicao}%</small></div>`).join('')}`:'<p style="font-size:12px;color:var(--mut)">A cada 3 temporadas há eleição: títulos, clássicos, torcida, diretoria e caixa decidem se a situação (que apoia você) continua.</p>'}
    ${Object.keys(C.historico||{}).length?`<h4>Metas anteriores</h4>${Object.entries(C.historico).map(([a,h])=>`<div class="lin">${a}: ${esc((C.metas[h.meta]||{}).nome||'')} <b style="margin-left:auto">${esc(h.resultado||'em andamento')}</b></div>`).join('')}`:''}</div>`}
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-meta]');if(!b)return;if(!confirm('Acertar esta meta com o conselho? Não dá para trocar depois.'))return;try{await api('/api/conselho/meta',{meta:b.dataset.meta});toast('Meta acertada.');await load()}catch(x){}});
+// 4.28: painel "Hoje" — só o que precisa da sua decisão, com atalho para cada coisa
+const irE=e=>{go('elenco');const a=document.querySelector(`#etabs a[data-e=${e}]`);if(a)a.click()};
+function hojeItens(){const I=[];const nm=(S.mensagens||[]).filter(m=>!m.lida).length;
+  const of=(S.ofertas||[]).filter(o=>o.status=='aberta').length;if(of)I.push(['💼',`${of} proposta${of>1?'s':''} de patrocínio aberta${of>1?'s':''}`,"go('patro')"]);
+  const M=S.mercado||{};if((M.consultas||[]).length)I.push(['🔔',`${M.consultas.length} proposta${M.consultas.length>1?'s':''} por jogador${M.consultas.length>1?'es':''} do elenco`,"irE('merc')"]);
+  const G=S.gestao_elenco||{};const ins=(G.insatisfeitos||[]).filter(i=>i.status=='insatisfeito');if(ins.length)I.push(['😠',`${ins.map(i=>i.nome).join(', ')} quer${ins.length>1?'em':''} conversar (tempo de jogo)`,"irE('ges')"]);
+  const ren=(G.renovacoes||[]).filter(r=>r.status=='pendente');if(ren.length)I.push(['✍️',`${ren.length} renovação${ren.length>1?'ões':''} esperando decisão`,"irE('ges')"]);
+  const col=((S.gestao||{}).coletivas||[]).find(c=>c.status=='aberta');if(col)I.push(['🎙️','Coletiva esperando suas respostas',"go('news')"]);
+  if((S.kits_pendentes||[]).length)I.push(['👕','Mudanças nos uniformes esperando aprovação',"go('kits')"]);
+  const mk=((S.marketing||{}).sugestoes||[]).length;if(mk)I.push(['📣',`O marketing sugere ${mk} campanha${mk>1?'s':''}`,"go('kits')"]);
+  const D=(S.carreira||{}).diretoria||{};if(D.sondagem)I.push(['🏛️',`O ${D.sondagem.nome} quer contratar você`,"go('clube');abrirSub('c','dir')"]);
+  if(nm)I.push(['✉️',`${nm} mensage${nm>1?'ns':'m'} sem ler`,"go('msgs')"]);
+  return I}
 function rPainel(){const el=$('painel');if(!el)return;const d=S.dinheiro||{};if($('cxChip'))$('cxChip').textContent=eurM(d.orc_transf);
   const meu=S.time?S.time.id:null,L=((S.tabela||{}).linhas)||[],lin=id=>L.find(l=>l.id==id);
   const P=S.proximos||[],j=P[0];let h='';
+  {const I=hojeItens();h+=`<div class="box hoje" style="margin-bottom:14px"><h3>Hoje <small>${dt(S.data)}${S.data_vivo?' · ao vivo':''} · ${I.length?'o que precisa de você':'nada pendente'}</small></h3>${I.length?I.map(x=>`<div class="ev" style="cursor:pointer" onclick="${x[2]}"><div class="ic">${x[0]}</div><div style="flex:1"><b>${esc(x[1])}</b></div><span style="color:var(--lime)">›</span></div>`).join(''):'<div class="empty" style="padding:8px">Tudo em dia. Pode jogar tranquilo.</div>'}
+   ${(()=>{const PI=S.piloto||{};const ck=(k,t)=>`<label style="display:inline-flex;gap:5px;align-items:center;margin-right:12px;font-size:12px"><input type="checkbox" style="width:auto" ${PI[k]?'checked':''} onchange="api('/api/piloto',{${k}:this.checked}).then(load)">${t}</label>`;
+     return `<div style="border-top:1px solid var(--line);margin-top:10px;padding-top:10px"><b style="font-size:13px">🤖 Piloto automático</b> ${ck('ativo','ligado')}
+      ${PI.ativo?`<div style="margin-top:6px">${ck('renovacoes','renovações')}${ck('coletiva','coletivas')}${ck('bilheteria','preço do ingresso')}</div><div style="font-size:12px;color:var(--mut)">O diretor e o assessor resolvem o que ficar mais de 10 dias (renovação) ou 1 dia (coletiva) sem resposta e mandam um resumo por semana. Venda, contratação, patrocínio e uniforme continuam sempre com você.</div>${(PI.log||[]).slice(0,3).map(x=>`<div style="font-size:12px">• ${dt(x.data)} · ${esc(x.texto)}</div>`).join('')}`:''}</div>`})()}</div>`}
   if(j){const casa=j.m==meu,adv=casa?j.v:j.m,advN=casa?j.vn:j.mn,me=lin(meu),la=lin(adv);
     const forma=(S.forma||'').slice(-5).split('').map(r=>`<span class="res ${r}">${r}</span>`).join('')||'—';
     h+=`<div class="pj"><div class="pjh"><span class="plab">Próxima partida</span><span class="ptag">${esc(j.comp||'')} · ${casa?'em casa':'fora'}</span></div>
@@ -1819,8 +1871,8 @@ const mkCh=t=>`<span class="mk-ch ${/muito prov|^prov/.test(t)?'a':/poss/.test(t
 async function mkPrio(p){const s=new Set((S.clube_eventos||{}).prioridades||[]);s.has(p)?s.delete(p):s.add(p);if(s.size>4)return toast('No máximo 4 posições.',true);
   await postar('/api/clube/prioridades',{posicoes:[...s]},'Planejamento atualizado.')}
 function mkPos(p){MKSEL.has(p)?MKSEL.delete(p):MKSEL.add(p);rMercado()}
-async function mkVarrer(){if(!MKSEL.size)return toast('Escolha pelo menos uma posição.',true);$('mkMsg').textContent='O auxiliar está varrendo os clubes…';
-  try{const r=await api('/api/mercado/varrer',{posicoes:[...MKSEL]});S.mercado=r.mercado;rMercado();toast('Relatório do auxiliar pronto.')}catch(x){$('mkMsg').textContent=''}}
+async function mkVarrer(){const sel=[...new Set((S.clube_eventos||{}).prioridades||(S.mercado||{}).prioridades||[])];if(!sel.length)return toast('Marque pelo menos uma posição.',true);$('mkMsg').textContent='O auxiliar está varrendo os clubes…';
+  try{const r=await api('/api/mercado/varrer',{posicoes:sel});S.mercado=r.mercado;rMercado();toast('Relatório do auxiliar pronto.')}catch(x){$('mkMsg').textContent=''}}
 async function mkIndicar(id,nome){if(!confirm(`Indicar ${nome} à diretoria? O diretor de futebol conduz a negociação e te avisa do resultado.`))return;
   try{const r=await api('/api/mercado/indicar',{id});S.mercado=r.mercado;rMercado();toast('Indicação enviada ao diretor de futebol.')}catch(x){}}
 async function mkCancelar(id){if(!confirm('Pedir à diretoria para encerrar essa negociação?'))return;try{const r=await api('/api/mercado/cancelar',{id});S.mercado=r.mercado;rMercado()}catch(x){}}
@@ -1875,12 +1927,9 @@ function rMercado(){const box=$('mercBox');if(!box)return;const M=S.mercado;
     <p style="margin:0 0 10px">A diretoria quer negociar <b>${esc(PV.nome)}</b> para equilibrar as contas. Responda até ${dt(PV.prazo)}. Recusar desgasta a relação com a diretoria.</p>
     <div class="fx"><button class="lime" onclick="postar('/api/clube/pedido_venda',{aceitar:true},'Ele entra na vitrine do mercado.')">Aceitar: colocar à venda</button><button class="ghost" onclick="postar('/api/clube/pedido_venda',{aceitar:false},'Venda recusada.')">Recusar</button></div></div>`;
   const PR=new Set(CE.prioridades||M.prioridades||[]);
-  h+=`<div class="box" style="margin-top:14px"><h3>Planejamento da temporada <small>posições prioritárias para a diretoria</small></h3>
+  h+=`<div class="box" style="margin-top:14px"><h3>Reforços da temporada <small>posições prioritárias: o diretor se empenha nelas e o auxiliar varre o mercado</small></h3>
    <div class="mk-chips">${(M.posicoes||[]).map(p=>`<a class="${PR.has(p.sigla)?'on':''}" onclick="mkPrio('${p.sigla}')">${esc(p.nome)}</a>`).join('')}</div>
-   <p style="font-size:12px;color:var(--mut);margin:0">Até 4 posições. O diretor se empenha mais nessas negociações e, perto da janela, entrega um relatório pronto com os melhores nomes.</p></div>`;
-  // auxiliar
-  h+=`<div class="box" style="margin-top:14px"><h3>Pedir ao auxiliar técnico <small>escolha as posições que precisa reforçar</small></h3>
-   <div class="mk-chips">${(M.posicoes||[]).map(p=>`<a class="${MKSEL.has(p.sigla)?'on':''}" onclick="mkPos('${p.sigla}')">${esc(p.nome)}</a>`).join('')}</div>
+   <p style="font-size:12px;color:var(--mut);margin:0 0 10px">Até 4 posições. Perto da janela o diretor também entrega sozinho um relatório com os melhores nomes.</p>
    <div style="display:flex;gap:10px;align-items:center"><button class="lime" onclick="mkVarrer()">Varrer o mercado</button><span id="mkMsg" style="font-size:12px;color:var(--mut)"></span></div>`;
   const R=M.relatorio;
   if(R){h+=`<h4 class="mk-pos" style="margin-top:20px">RELATÓRIO DO AUXILIAR · ${ddmm(R.data)}</h4>`;
@@ -2109,10 +2158,14 @@ JOGO_R.log=()=>{const M=S.matchday||{},L=M.logistica||{};
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-logi]');if(!b)return;try{await api('/api/logistica',{tipo:b.dataset.logi});toast('Viagem definida.');await load()}catch(x){}});
 JOGO_R.bil=()=>{const B=S.bilheteria||{};const F=B.faixas||{};
   return `<div class="box"><h3>Bilheteria e sócio-torcedor</h3>
-   <div class="cards"><div class="card"><b>${(B.socios||0).toLocaleString('pt-BR')}</b><span>sócios (estimativa)</span></div><div class="card"><b>${(B.capacidade||0).toLocaleString('pt-BR')}</b><span>capacidade</span></div></div>
+   <div class="cards"><div class="card"><b>${(B.socios||0).toLocaleString('pt-BR')}</b><span>sócios${B.socios_base?` · ${B.socios>=B.socios_base?'+':''}${(B.socios-B.socios_base).toLocaleString('pt-BR')} desde o começo`:''}</span></div><div class="card"><b>${(B.capacidade||0).toLocaleString('pt-BR')}</b><span>capacidade</span></div></div>
+   <h4>Campanha de sócios</h4>${B.campanha&&B.campanha.fim>=S.data?`<p style="font-size:13px">📣 No ar: <b>${esc(B.campanha.nome)}</b> até ${dt(B.campanha.fim)} (começou com ${(B.campanha.antes||0).toLocaleString('pt-BR')} sócios).</p>`:
+   `<div class="cartas">${Object.entries(B.campanhas||{}).map(([k,c])=>`<button class="cartat" data-camp="${k}"><b>${esc(c.nome)}</b><em>${eurM(c.custo)}</em><span>+${Math.round(c.imediato*100)}% na hora e mais a cada jogo em casa por ${c.dias} dias. ${esc(c.texto)}</span></button>`).join('')}</div>`}
+   <p style="font-size:12px;color:var(--mut)">Todo mês, cada sócio a mais que no começo rende R$ ${B.mensalidade_rs||60} no orçamento (e cada um a menos custa o mesmo). Vitórias e clássicos atraem; derrotas seguidas espantam.</p>
    ${B.em_casa?`<h4>Preço do ingresso no próximo jogo em casa</h4><div class="cartas">${Object.entries(F).map(([k,f])=>{const sm=(B.simulacao||{})[k]||{};return `<button class="cartat ${B.escolha==k?'on':''}" data-faixa="${k}"><b>${esc(f.nome)} · R$ ${f.preco}</b><em>~${(sm.publico||0).toLocaleString('pt-BR')} pessoas · R$ ${((sm.renda_rs||0)/1e6).toLocaleString('pt-BR',{maximumFractionDigits:1})} mi</em><span>Humor: vitória +${f.humor[0]}, empate ${f.humor[1]>0?'+':''}${f.humor[1]}, derrota ${f.humor[2]}</span></button>`}).join('')}</div>
      <p style="font-size:12px;color:var(--mut)">O jogo paga a bilheteria dele normalmente; o app soma ou desconta a diferença da faixa escolhida em relação à Padrão. Na vitória o humor da torcida sempre sobe.</p>`:'<p style="color:var(--mut)">O próximo jogo é fora de casa.</p>'}
    ${(B.jogos||[]).length?`<h4>Últimos jogos em casa</h4><table class="tb"><tr><th>Data</th><th>Placar</th><th>Faixa</th><th>Público</th><th>Humor</th><th>Diferença</th></tr>${B.jogos.map(j=>`<tr><td>${dt(j.data)}</td><td>${esc(j.placar)}</td><td>${esc((F[j.faixa]||{}).nome||'')}</td><td>${(j.publico||0).toLocaleString('pt-BR')}</td><td>${j.humor>0?'+':''}${j.humor}</td><td>${j.diferenca?eurM(j.diferenca):'—'}</td></tr>`).join('')}</table>`:''}</div>`};
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-camp]');if(!b)return;const c=((S.bilheteria||{}).campanhas||{})[b.dataset.camp];if(!c||!confirm(`Lançar "${c.nome}" por ${eurM(c.custo)}? O custo sai do orçamento de transferências.`))return;try{await api('/api/socios/campanha',{tipo:b.dataset.camp});toast('Campanha lançada!');await load()}catch(x){}});
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-faixa]');if(!b)return;try{await api('/api/bilheteria',{faixa:b.dataset.faixa});toast('Preço definido.');await load()}catch(x){}});
 
 // ===== História: museu permanente, hall da fama, carrascos, olheiros, análise =====

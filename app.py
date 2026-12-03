@@ -10,7 +10,7 @@ from core import marketing, ingame, cena, imprensa, tecnico, estudio, savedata, 
 from core import rivais, vestiario, estrutura, diretoria, retro, tecnico_carreira, ranking, medico, aovivo, sumulas
 from core import assessor, dirigentes, diretor, presidente, escalacao, posicao, copia_remota, mercado
 from core import jogovivo, imprensa_jogadores
-from core import mundo_vivo, mecanicas
+from core import mundo_vivo, mecanicas, piloto
 from core import comissao, gestao_elenco, clube_eventos, premios, matchday, cidades, tribunal, dossie, fadiga, forca, bilheteria, museu, olheiros, financas_clubes, conselho
 from core.logos import LogoBank
 
@@ -853,7 +853,12 @@ class App:
                 self._msg_app('Marketing', f"Bilheteria: {b_['publico']:,} torcedores".replace(',', '.'),
                               f"Jogo de {b_['data']} ({b_['placar']}), faixa {bilheteria.FAIXAS[b_['faixa']]['nome']}: "
                               f"humor da torcida {'+' if b_['humor'] > 0 else ''}{b_['humor']}.")
-            if any(b_.get('diferenca') for b_ in lanc):
+            rm = bilheteria.receita_mensal(st, hoje_s)
+            if rm:
+                self._msg_app('Marketing', 'Sócios: balanço do mês',
+                              f"Temos {st['bilheteria']['socios']:,} sócios. A diferença para o começo "
+                              f"{'rendeu' if rm > 0 else 'custou'} {sim.fmt_eur(abs(rm))} no mês.".replace(',', '.'))
+            if any(b_.get('diferenca') for b_ in lanc) or rm:
                 self.aplicar_creditos()
         except Exception:
             log(traceback.format_exc())
@@ -1623,6 +1628,18 @@ class App:
                           sim.d2s(car.date) if car.date else st.get('data'))
         except Exception:
             log(traceback.format_exc())
+
+    def _piloto(self, st, hoje, mu):
+        prox = (st.get('proximos') or [None])[0]
+        cls = bool(prox) and (prox['v'] if prox['m'] == self.tid() else prox['m']) in set(self.rivais_ids())
+        g = gestao.Gestao(st, self.clube(), self.tid())
+        dec = lambda pid, ren: gestao_elenco.decidir_renovacao(st, pid, ren, hoje, self.clube(), self.estatisticas,
+                                                               self.engine, self.tid())
+        feitos = piloto.processar(st, hoje, self.elenco, dec, g, mu, prox, self.tid(), cls,
+                                  lambda d, fx: bilheteria.escolher(st, d, fx))
+        if feitos:
+            log('piloto automático:', feitos)
+        piloto.resumo_semana(st, hoje, self._msg_app)
 
     def _semana_classico(self, st, hoje):
         prox = (st.get('proximos') or [None])[0]
@@ -2815,6 +2832,7 @@ class App:
             lambda: mecanicas.empresario(st, el, hoje, self._msg_app, clube,
                                          lambda n, d, ds, mot, dias: gestao.moral_ajuste(st, n, d, ds, mot, dias)),
             lambda: self._semana_classico(st, hoje),
+            lambda: self._piloto(st, hoje, mu),
         ]
         for f in passos:
             try:
@@ -2879,6 +2897,10 @@ class App:
         except Exception:
             log(traceback.format_exc())
         out['premios'] = getattr(self, 'premios', None)
+        try:
+            out['piloto'] = piloto.view(st)
+        except Exception:
+            log(traceback.format_exc())
         try:
             out['mecanicas'] = mecanicas.view(st)
         except Exception:
@@ -3636,6 +3658,8 @@ class H(BaseHTTPRequestHandler):
         self.send_response(code)
         self.send_header('Content-Type', ctype)
         self.send_header('Cache-Control', 'no-store')
+        if getattr(self, '_cookie', None):
+            self.send_header('Set-Cookie', f'k={self._cookie}; Path=/; Max-Age=31536000; SameSite=Lax')
         self.send_header('Content-Length', str(len(body)))
         try:
             self.end_headers()
@@ -3643,9 +3667,26 @@ class H(BaseHTTPRequestHandler):
         except (ConnectionError, OSError):
             pass   # a janela fechou ou recarregou no meio da resposta: não é erro
 
+    def _permitido(self, q=None):
+        """4.28: no PC (127.0.0.1) tudo vale. Pela rede de casa (celular) só com o código do link."""
+        ip = (self.client_address or ('',))[0]
+        if ip in ('127.0.0.1', '::1', '::ffff:127.0.0.1'):
+            return True
+        tok = CFG.get('celular_token')
+        if not CFG.get('celular') or not tok:
+            return False
+        if (q or {}).get('k') == tok:
+            self._cookie = tok
+            return True
+        ck = self.headers.get('Cookie') or ''
+        return any(c.strip() == f'k={tok}' for c in ck.split(';'))
+
     def do_GET(self):
         u = urlparse(self.path)
         q = {k: v[0] for k, v in parse_qs(u.query).items()}
+        if not self._permitido(q):
+            return self.send(403, 'Acesso pela rede só com o link do celular (App de Carreira > Sistema > Celular).',
+                             'text/plain; charset=utf-8')
         try:
             if u.path.startswith('/web/') and u.path.endswith('.js'):
                 p = os.path.join(APP_DIR, 'web', os.path.basename(u.path))
@@ -3657,6 +3698,8 @@ class H(BaseHTTPRequestHandler):
                 return self.send(200, {'saves': A.listar_saves(), 'atual': A.save_path})
             if u.path == '/api/versao':
                 return self.send(200, {'versao': VERSAO})
+            if u.path == '/api/celular':
+                return self.send(200, celular_info())
             if u.path == '/api/atualizacao':
                 try:
                     return self.send(200, checar_atualizacao())
@@ -3840,8 +3883,22 @@ class H(BaseHTTPRequestHandler):
 
     def do_POST(self):
         u = urlparse(self.path)
+        if not self._permitido():
+            return self.send(403, {'erro': 'Acesso pela rede só com o link do celular.'})
         n = int(self.headers.get('Content-Length') or 0)
         body = json.loads(self.rfile.read(n) or b'{}')
+        if u.path == '/api/celular':
+            ativo = bool(body.get('ativo'))
+            CFG['celular'] = ativo
+            if ativo and not CFG.get('celular_token'):
+                import secrets
+                CFG['celular_token'] = secrets.token_urlsafe(9)
+            if body.get('novo_codigo'):
+                import secrets
+                CFG['celular_token'] = secrets.token_urlsafe(9)
+            jsave(os.path.join(DATA, 'config.json'), CFG)
+            threading.Timer(1.0, reiniciar).start()
+            return self.send(200, {'ok': True, 'reiniciando': True})
         if u.path == '/api/atualizar':
             try:
                 n = atualizar()
@@ -4400,6 +4457,13 @@ class H(BaseHTTPRequestHandler):
                             gestao.moral_ajuste(A.state, '*', -1, A.state.get('data'), 'semana fora para aclimatação', 7)
                         A.aplicar_creditos(); A.matchday_atualizar()
                     A.persist(); return self.send(200, {'ok': True})
+                if u.path == '/api/piloto':
+                    piloto.configurar(A.state, body)
+                    A.persist(); return self.send(200, {'ok': True})
+                if u.path == '/api/socios/campanha':
+                    c = bilheteria.campanha(A.state, body.get('tipo'), A.state.get('data'))
+                    A.aplicar_creditos(); A.persist()
+                    return self.send(200, {'ok': True, 'campanha': c})
                 if u.path == '/api/bilheteria':
                     md = A.state.get('matchday') or {}
                     prox = md.get('proximo')
@@ -4582,6 +4646,26 @@ def atualizar():
     return n
 
 
+def ip_da_rede():
+    import socket
+    try:
+        so = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        so.connect(('10.255.255.255', 1))          # não envia nada: só descobre a placa de rede usada
+        ip = so.getsockname()[0]
+        so.close()
+        return ip
+    except OSError:
+        return None
+
+
+def celular_info():
+    srv = getattr(A, 'server', None)
+    escutando = bool(srv and srv.server_address[0] == '0.0.0.0')
+    ip = ip_da_rede()
+    url = f"http://{ip}:{PORT}/?k={CFG.get('celular_token')}" if ip and CFG.get('celular_token') else None
+    return {'ativo': bool(CFG.get('celular')), 'escutando': escutando, 'url': url if escutando else None, 'ip': ip}
+
+
 def reiniciar():
     subprocess.Popen([sys.executable, os.path.join(APP_DIR, 'app.py'), '--reiniciar'], cwd=APP_DIR)
     threading.Timer(0.3, lambda: os._exit(0)).start()
@@ -4657,7 +4741,11 @@ def main():
                 return
             log(traceback.format_exc())
 
-    srv = Servidor(('127.0.0.1', PORT), H)
+    host = '0.0.0.0' if CFG.get('celular') and CFG.get('celular_token') else '127.0.0.1'
+    try:
+        srv = Servidor((host, PORT), H)
+    except OSError:
+        srv = Servidor(('127.0.0.1', PORT), H)
     A.server = srv
     print('\n  App de Carreira rodando em', url, '\n')
     # 4.17.2: a porta mudou (8765 → 8775). A janela aberta antes da atualização recarrega no endereço antigo, que

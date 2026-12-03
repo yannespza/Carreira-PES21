@@ -987,3 +987,17 @@ VERSÃO 4.27.0 · durante a partida
   (se o jogo atualizar a energia durante a partida; com o PES aberto o app compara com o começo do jogo).
 - Torcida ao vivo: além dos gols, a torcida reage no intervalo e no apito final.
 - Feche e abra o PES para carregar o módulo novo (AppCarreiraAoVivo 1.6).
+
+VERSÃO 4.28.0 · painel Hoje, piloto automático, sócios, celular e menos abas
+- Painel "Hoje" no topo da Central: só o que precisa da sua decisão (propostas, vendas, renovações, insatisfeitos,
+  coletiva, uniformes, mensagens), cada item leva direto ao lugar certo.
+- Piloto automático (no painel Hoje): o diretor renova ou libera quem ficou mais de 10 dias sem resposta, o assessor
+  responde coletiva parada há mais de 1 dia e o preço do ingresso é escolhido pelo humor da torcida. Resumo por semana.
+  Venda, contratação, patrocínio e uniforme continuam sempre com você.
+- Sócios: campanhas (desconto, experiências, prioridade em clássicos) em Jogo > Bilheteria. Todo mês, cada sócio a mais
+  que no começo rende R$ 60 no orçamento (e cada um a menos custa o mesmo).
+- Celular: em Sistema > Celular, ligue o acesso e aponte a câmera para o QR code. O celular precisa estar no mesmo
+  Wi-Fi. Na primeira vez o Windows pergunta se o Python pode usar a rede: marque "Redes privadas". Só entra quem tem o
+  link. No celular o menu fica embaixo.
+- Menos abas: Mensagens agora fica dentro de Mídia e Finanças dentro de Comercial (botões no topo de cada uma).
+  Planejamento e pedido ao auxiliar viraram um quadro só ("Reforços da temporada").
