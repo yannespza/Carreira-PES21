@@ -899,3 +899,21 @@ VERSÃO 4.20.0 · mercado crível, imprensa que pesa, base e viagens
   mais exigente (perto da reserva da posição).
 - Viagens: o diretor de futebol escolhe sozinho voo comercial, fretado ou viagem antecipada (altitude), pelo custo
   e pelo desgaste do grupo, e avisa por mensagem. Você ainda pode trocar na aba Jogo > Viagem.
+
+VERSÃO 4.21.0 · números do próprio jogo, troca de clube, público e energia em campo
+- Mercado com os números do jogo: com o PES aberto, o app lê a tabela de TODOS os jogadores do Master League
+  (cerca de 15.800): clube atual, valor de mercado do jogo, contrato, salário, lesão e se o clube colocou à venda.
+  Quem está à venda no jogo fica mais fácil e mais barato; lesionado longo não é cogitado; os "sem clube" agora são
+  os livres de verdade do jogo. Onde o jogo ainda não calculou o valor, continua a estimativa do app.
+- Propostas para o técnico: as que chegam no jogo aparecem no app. Se você aceitar no jogo (no mesmo save), o app
+  percebe no próximo save e muda tudo para o clube novo: elenco, finanças, patrocínios, diretoria, torcida,
+  mercado e estádio. A passagem antiga fica guardada na carreira do técnico. Uniformes continuam esperando a sua
+  aprovação.
+- Público de verdade no estádio: a faixa de preço da bilheteria e o humor da torcida definem o público dos jogos em
+  casa; fora, quantos torcedores viajam (pelo módulo de torcida do patch).
+- Energia em campo: no dia do jogo, com o PES aberto, quem está no vermelho do desgaste entra com 80% de energia e
+  quem está no amarelo com 90%.
+- 31 empresas novas com logo em PNG transparente na sua pasta de logos (Shopee, iFood, Uber, Mercado Pago, PicPay,
+  PagBank, Kia, Jeep, Chevrolet, Toyota, Hyundai, Honda, Emirates, Qatar Airways, Mastercard, Visa, Red Bull,
+  Carrefour, McDonald's, Betfair e outras), com porte definido e referência de valores reais do mercado.
+- Feche e abra o PES para carregar o módulo novo (AppCarreiraJogo 0.11).

@@ -174,7 +174,11 @@ def momento(j):
 
 
 def valor_momento(j):
+    """Valor de mercado: o do próprio jogo quando o PES está aberto (valor_jogo); senão a estimativa pelo CGJ.
+    A fase do jogador mexe um pouco (±15%) sobre o valor do jogo."""
     f, por = momento(j)
+    if j.get('valor_jogo'):
+        return int(round(j['valor_jogo'] * (1 + (f - 1) * 0.5), -4)), f, por
     return int(round(valor_base(j.get('cgj'), j.get('idade')) * f, -4)), f, por
 
 
@@ -271,9 +275,14 @@ def custo_estimado(j, ctx):
     """Quanto o clube dono pediria (euros) e o salário anual que o jogador vai querer."""
     valor, f, _ = valor_momento(j)
     if j.get('time_id') is None:
-        return 0, int(round(max(valor * 0.14, 60_000), -3))
+        base_sal = j.get('salario_jogo') or valor * 0.14
+        return 0, int(round(max(base_sal * 1.1, 60_000), -3))
     pedida = 1.0 + indice_clube(j['time_id'], ctx) / 160
+    if j.get('na_lista'):
+        pedida = 0.9                     # o clube colocou à venda no jogo: aceita menos
     sal = max(valor * 0.13, 80_000)
+    if j.get('salario_jogo'):
+        sal = max(sal * 0.5, j['salario_jogo'] * 1.15)   # para mudar, quer ganhar um pouco mais do que ganha
     if local_do_time(ctx.get('mapa'), j['time_id'])[0] == 'Europa':
         sal *= 1.8                       # salário europeu: para vir, quer ganhar parecido
     return int(round(valor * pedida, -4)), int(round(sal, -3))
@@ -289,6 +298,8 @@ def viabilidade(j, ctx):
         return 0.0, f'custaria uns {_eur(custo)}, acima do orçamento'
     if ctx.get('folha_livre') is not None and sal > max(ctx['folha_livre'], 0) * 1.3 + 200_000:
         return 0.0, f'pediria uns {_eur(sal)} por ano de salário, que a folha não comporta'
+    if (j.get('dias_lesao') or 0) > 30:
+        return 0.0, f"está lesionado no jogo ({j['dias_lesao']} dias para voltar)"
     europa = tid is not None and local_do_time(ctx['mapa'], tid)[0] == 'Europa'
     idade = j.get('idade') or 25
     if europa and cgj >= ctx['meu_top'] - 2 and idade < 31:
@@ -311,6 +322,10 @@ def viabilidade(j, ctx):
         p -= 0.15                          # quase todo o orçamento numa compra
     if europa:
         p -= 0.2                           # trocar a Europa pela América do Sul pesa para o jogador
+    if j.get('na_lista'):
+        p += 0.25                          # à venda no jogo
+    elif j.get('emprestavel'):
+        p += 0.1
     if idade >= 31:
         p += 0.1
     elif idade <= 21:
@@ -438,6 +453,8 @@ def _cartao(j, ctx, extra=None):
             'regiao': reg, 'pais': pais, 'liga': liga, 'estilo': j.get('estilo'), 'pe': j.get('pe'),
             'habilidades': j.get('habilidades') or [], 'aptidoes': j.get('aptidoes') or {},
             'stats': j.get('stats') or {}, 'momento': f, 'momento_por': por, 'valor': custo, 'salario': sal,
+            'valor_do_jogo': bool(j.get('valor_jogo')), 'na_lista': j.get('na_lista'), 'dias_lesao': j.get('dias_lesao'),
+            'contrato_ate': j.get('contrato_ate'),
             'chance': c, 'chance_texto': chance_texto(c) if c else 'Fora de alcance', 'nao': nao, **(extra or {})}
 
 

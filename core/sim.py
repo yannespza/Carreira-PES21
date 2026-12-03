@@ -20,11 +20,45 @@ EMPRESAS_PADRAO = {
     'Magalu': ('varejo', 'grande'), 'Mercado Livre': ('varejo', 'grande'), 'Nubank': ('banco', 'grande'),
     'Volkswagen': ('automoveis', 'grande'), 'Unilever': ('consumo', 'grande'), 'Vedacit': ('construcao', 'media'),
     'Zara': ('moda', 'grande'),
+    # 4.21: marcas novas (logos em PNG transparente na pasta de logos)
+    'Shopee': ('varejo', 'grande'), 'iFood': ('alimentacao', 'grande'), 'Uber': ('mobilidade', 'grande'),
+    'PicPay': ('banco', 'media'), 'Mercado Pago': ('banco', 'grande'), 'PagBank': ('banco', 'media'),
+    'Kia': ('automoveis', 'media'), 'Jeep': ('automoveis', 'grande'), 'Chevrolet': ('automoveis', 'grande'),
+    'Toyota': ('automoveis', 'grande'), 'Hyundai': ('automoveis', 'grande'), 'Honda': ('automoveis', 'grande'),
+    'Nissan': ('automoveis', 'media'), 'Peugeot': ('automoveis', 'media'), 'Citroën': ('automoveis', 'media'),
+    'Ford': ('automoveis', 'media'), 'Mitsubishi': ('automoveis', 'media'), 'BMW': ('automoveis', 'media'),
+    'Emirates': ('aviacao', 'grande'), 'Qatar Airways': ('aviacao', 'grande'), 'Mastercard': ('banco', 'grande'),
+    'Visa': ('banco', 'grande'), 'Red Bull': ('bebidas', 'grande'), 'Xiaomi': ('eletronicos', 'media'),
+    'LG': ('eletronicos', 'media'), 'Carrefour': ('supermercado', 'grande'), "McDonald's": ('alimentacao', 'grande'),
+    'Burger King': ('alimentacao', 'media'), 'Shell': ('combustivel', 'grande'), 'DHL': ('logistica', 'media'),
+    'Betfair': ('apostas', 'grande'),
+}
+
+# referência de mercado (contratos reais divulgados pela imprensa, 2025/2026), mostrada na lista de empresas
+REFERENCIAS = {
+    'Betfair': 'Casa de apostas: master do Vasco (~R$ 70 mi/ano) e do Cruzeiro (~R$ 40 mi/ano). As bets dominam o espaço master.',
+    'Shopee': 'Manga do Flamengo: R$ 12 mi/ano (2025, renovado para 2026).',
+    'Mastercard': 'Marca mundial de cartões; patrocina competições (Champions League). Perfil de propriedade secundária.',
+    'Visa': 'Marca mundial de cartões; patrocinadora FIFA. Perfil de propriedade secundária.',
+    'Emirates': 'Master de Real Madrid, Arsenal, Milan e PSG na Europa; no Brasil seria contrato de vitrine.',
+    'Qatar Airways': 'Patrocinadora FIFA e de clubes europeus; no Brasil, perfil de contrato pontual.',
+    'Mercado Pago': 'Fintech do Mercado Livre; investe em futebol e transmissões no Brasil.',
+    'PicPay': 'Fintech; contratos pontuais de manga/omoplata no futebol brasileiro.',
+    'PagBank': 'Fintech (PagSeguro); patrocínios pontuais no futebol brasileiro.',
+    'iFood': 'Parceria com o McDonald\'s em ativações do futebol brasileiro (CazéTV).',
+    "McDonald's": 'Ativações no futebol brasileiro em parceria com o iFood.',
+    'Jeep': 'Já foi patrocinadora de camisa de grandes clubes brasileiros; montadoras pagam omoplata/costas.',
+    'Chevrolet': 'Montadora com histórico de patrocínio de camisa no Brasil.',
+    'Red Bull': 'Dona do Red Bull Bragantino; investe em futebol próprio.',
 }
 
 
+
 # marcas de alcance mundial: são as únicas que patrocinam clubes de fora do Brasil
-GLOBAIS = {'Samsung', 'Motorola', 'Volkswagen', 'Unilever', 'Zara', 'Fiat', 'Ambev'}
+GLOBAIS = {'Samsung', 'Motorola', 'Volkswagen', 'Unilever', 'Zara', 'Fiat', 'Ambev', 'Emirates', 'Qatar Airways',
+           'Mastercard', 'Visa', 'Red Bull', 'Toyota', 'Hyundai', 'Kia', 'Honda', 'Nissan', 'Chevrolet', 'Jeep', 'Ford',
+           'BMW', 'Uber', 'Shell', 'DHL', 'Xiaomi', 'LG', "McDonald's", 'Burger King', 'Carrefour', 'Betfair', 'Peugeot',
+           'Citroën', 'Mitsubishi'}
 
 
 def e_global(nome, e=None):

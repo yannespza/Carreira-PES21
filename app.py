@@ -665,7 +665,7 @@ class App:
         if pj and CFG.get('matchday_torcida', True):
             try:
                 bloco, regra = matchday.bloco_torcida(self.tid(), self.clube(), prox, self.rivais_ids(),
-                                                      getattr(self, 'names', {}) or {})
+                                                      getattr(self, 'names', {}) or {}, self._publico_prox(prox))
                 md['torcida'] = regra
                 md['torcida_no_jogo'] = matchday.gravar_ini_torcida(pj, bloco)
                 tab = st.get('tabela') or {}
@@ -682,6 +682,22 @@ class App:
         if self.state is not None:
             self.state['matchday'] = md
         return md
+
+    def _publico_prox(self, prox):
+        """Público do próximo jogo no estádio do PES: em casa pela faixa de preço da bilheteria e pelo humor da
+        torcida; fora, quantos torcedores viajam (humor e distância)."""
+        st = self.state or {}
+        if not prox or not CFG.get('publico_no_jogo', True):
+            return None
+        tor = (st.get('mundo') or {}).get('torcida', 60)
+        if int(prox['m']) == int(self.tid()):
+            b = bilheteria._cfg(st)
+            fx = b['escolhas'].get(prox['data'], 'padrao')
+            pub = bilheteria.publico(st, fx, tor < 30, tor >= 75)
+            pct = 100 * pub / max(1, b['capacidade']) + (tor - 60) / 4
+            return {'base_home': max(10, min(100, round(pct)))}
+        km = cidades.distancia_km(cidades.do_time(self.clube()) or {}, cidades.do_time(prox.get('mn', '')) or {}) or 0
+        return {'base_away': max(5, min(100, round(20 + tor * 0.7 - km / 60)))}
 
     def _cargas(self):
         """Carga ambiental de cada jogo já disputado pelo clube (recalculada: o clima é sorteio fixo)."""
@@ -744,6 +760,22 @@ class App:
             except Exception:
                 log(traceback.format_exc())
         md['logistica']['motivo_auto'] = (st.get('logistica_auto') or {}).get(prox['data'])
+        # dia de jogo, PES aberto: o desgaste do app vira energia de verdade em campo (só baixa, uma vez por jogo)
+        try:
+            viva = getattr(self, 'energia_viva', None) or {}
+            if viva and st.get('data') == prox['data'] and CFG.get('fadiga_energia', True) \
+                    and (st.get('fadiga') or {}).get('energia_jogo') != prox['data']:
+                teto = {'vermelho': 80, 'amarelo': 90}
+                pend = st.setdefault('energia_vivo', {})
+                for pid, r in riscos.items():
+                    t = teto.get(r['nivel'])
+                    if t and viva.get(pid) is not None and viva[pid] > t:
+                        pend[str(pid)] = t
+                F['energia_jogo'] = prox['data']
+                if pend:
+                    log('fadiga: energia de jogo para o PES', pend)
+        except Exception:
+            log(traceback.format_exc())
         for r in md['riscos']:
             r['prob'] = fadiga.prob_lesao(r, cp['fator_alt']) if r['nivel'] == 'vermelho' else None
         snap = {str(k): v for k, v in riscos.items()}
@@ -1090,6 +1122,12 @@ class App:
             return
         self.status['erro'] = None
         with LOCK:
+            # mesmo arquivo de save com outro clube = o técnico aceitou uma proposta no jogo
+            troca = None
+            if self.state is not None and self.save_path == path and self.state.get('time_id') and car.team_id \
+                    and int(self.state['time_id']) != int(car.team_id):
+                troca = {'de_id': int(self.state['time_id']), 'de': self.clube(), 'estado_antigo': self.state_path}
+                self.persist()
             self.usar_time(car.team_id or CFG.get('time_id'))
             self.save_path, self.save_mtime, self.career = path, m, car
             sp = self.career_state_path(car.slot_name + (TESTE_SUFIXO if self.no_slot_teste(path) else ''), car.team_id)
@@ -1119,6 +1157,11 @@ class App:
                 self.state = st = {}
                 novo = True
                 log('carreira nova detectada; estado anterior arquivado em', arq)
+            if troca:
+                try:
+                    self._trocou_de_clube(troca, st, car)
+                except Exception:
+                    log(traceback.format_exc())
             st['time_id'] = self.tid()
             st['pais'] = (self.mapa.get(self.tid()) or 'Brasil').split('\\')[0]
             prest = tecnico_carreira.carregar(DATA).get('prestigio')
@@ -1508,6 +1551,33 @@ class App:
                 if self.engine else p['presidente'],
                 'diretor': {**p['diretor'], **(dv or {})}, 'assessor': p['assessor'],
                 'marcas_novas': (self.state.get('marcas_novas') or [])[-6:]}
+
+    def _trocou_de_clube(self, troca, st, car):
+        """O técnico aceitou no jogo a proposta de outro clube (mesmo save): o app passa a gerir o clube novo.
+        O estado do clube antigo fica guardado (passagem encerrada na carreira do técnico); o novo começa do zero,
+        com a diretoria recebendo o técnico conforme o prestígio dele."""
+        hoje = car.date.isoformat() if car.date else None
+        velho = jload(troca['estado_antigo'], {}) if troca.get('estado_antigo') and troca['estado_antigo'] != self.state_path else None
+        if velho is not None:
+            velho['saida'] = {'data': hoje, 'para': self.clube(), 'para_id': self.tid(), 'motivo': 'aceitou proposta no jogo'}
+            jsave(troca['estado_antigo'], velho)
+        st['assumiu'] = {'data': hoje, 'de': troca['de'], 'de_id': troca['de_id']}
+        hist = st.setdefault('ofertas_tecnico_hist', [])
+        hist.append({'data': hoje, 'clube': self.clube(), 'time_id': self.tid(), 'resultado': 'aceita no jogo'})
+        st.setdefault('mundo', {}).setdefault('noticias', []).append(
+            {'data': hoje, 'tipo': 'bastidores', 'destaque': True, 'fonte': 'Globo Esporte',
+             'titulo': f"{CFG.get('tecnico_nome') or 'O técnico'} deixa o {troca['de']} e é o novo treinador do {self.clube()}"})
+        st.setdefault('mensagens', []).append({
+            'id': f'troca{int(time.time())}', 'data': hoje, 'empresa': '__diretoria__',
+            'de': f'Presidente · {self.clube()}', 'assunto': f'Bem-vindo ao {self.clube()}',
+            'texto': (f"Seja bem-vindo, professor. O app já mudou tudo para o {self.clube()}: elenco, finanças, "
+                      f"patrocínios, diretoria, torcida, mercado e estádio são os do clube novo. A sua passagem pelo "
+                      f"{troca['de']} ficou registrada na carreira do técnico. Os uniformes do {troca['de']} continuam "
+                      f"como estavam; os do {self.clube()} só mudam quando você aprovar."),
+            'tipo': 'diretoria', 'oferta_id': None, 'lida': False})
+        self.ofertas_jogo = []
+        self._pool_chave = None
+        log('o técnico trocou de clube no jogo:', troca['de'], '->', self.clube())
 
     def ofertas_jogo_view(self):
         st = self.state
@@ -1993,6 +2063,31 @@ class App:
                               trocas=[(d_antes[o:o + 0x40], d[o:o + 0x40])])    # cópia do save (só a escalação:
         # um trecho com formação + escalação juntas viraria, ele mesmo, um "plano" falso na memória do Lua)
 
+    def todos_jogo_atualizar(self, e, pasta):
+        """4.21: tabela de TODOS os jogadores do Master League lida da memória (valor de mercado, clube atual,
+        contrato, salário, lesão e listas). Pede uma leitura por save novo (ou a cada 15 min) e recarrega o arquivo."""
+        if not e.get('todos'):
+            return
+        car = self.career
+        chave = (car.path, car.mtime) if car else None
+        if getattr(self, '_todos_pedido', None) != chave or time.time() - getattr(self, '_todos_t', 0) > 900:
+            self._todos_pedido, self._todos_t = chave, time.time()
+            jogovivo.pedir_todos(pasta)
+        try:
+            mt = os.path.getmtime(os.path.join(jogovivo.pasta(pasta), 'todos_jogadores.bin'))
+        except OSError:
+            return
+        if mt == getattr(self, '_todos_mt', None):
+            return
+        T = jogovivo.ler_todos(pasta)
+        if T and T['jogadores']:
+            self._todos_mt = mt
+            self.todos_jogo = T['jogadores']
+            self._pool_chave = None              # o mercado refaz a lista com os números do jogo
+            if self.state is not None:
+                self.state['todos_jogo_lido'] = time.strftime('%d/%m %H:%M')
+            log('todos os jogadores lidos do jogo aberto:', len(T['jogadores']))
+
     def vivo_leitura(self):
         """4.19: com o PES aberto, o módulo acha o Master League sozinho (pelo orçamento do save, sem o menu de
         Negociações) e devolve a cada ~5 s setas, dias de lesão, energia, contrato e orçamento de verdade."""
@@ -2012,6 +2107,7 @@ class App:
             self._vivo_pares = [(c['nreg'], pid) for pid, c in cont.items()]
         if not e.get('pronto') or not getattr(self, '_vivo_pares', None):
             return
+        self.todos_jogo_atualizar(e, pasta)
         jogovivo.pedir_leitura(pasta, self._vivo_pares)
         try:
             mt = os.path.getmtime(os.path.join(jogovivo.pasta(pasta), 'estado_jogo.txt'))
@@ -2400,6 +2496,31 @@ class App:
                 # veteranos ou jogadores de nível baixo (craque jovem sem clube não é crível)
                 if j and 60 <= (j['cgj'] or 0) and ((j.get('idade') or 0) >= 31 or j['cgj'] <= 72):
                     pool.append(j)
+        T = getattr(self, 'todos_jogo', None)
+        if T:
+            # números do próprio jogo: clube atual, valor de mercado, contrato, salário, lesão e listas
+            reais = []
+            for j in pool:
+                x = T.get(j['id'])
+                if not x:
+                    if j.get('time_id') is not None:
+                        reais.append(j)
+                    continue
+                if x['time_id'] is None and j.get('time_id') is not None:
+                    j.update(time_id=None, clube='Sem clube')
+                elif x['time_id'] is not None and j.get('time_id') is None:
+                    continue                     # "sem clube" do banco, mas no jogo tem clube fora da carreira
+                j.update(valor_jogo=x['valor'], salario_jogo=x['salario'], contrato_ate=x['fim'], dias_lesao=x['dias'],
+                         na_lista=x['transferencia'], emprestavel=x['emprestimo'])
+                reais.append(j)
+            vistos = {j['id'] for j in reais}
+            for pid, x in T.items():             # livres de verdade (o jogo tem ~1.600) que o banco não trazia
+                if x['time_id'] is None and pid not in vistos:
+                    j = jogador(pid, None, 'Sem clube')
+                    if j and (j['cgj'] or 0) >= 60:
+                        j.update(valor_jogo=x['valor'], salario_jogo=x['salario'], dias_lesao=x['dias'])
+                        reais.append(j)
+            pool = reais
         self._pool_chave, self._pool = chave, pool
         self._partidas_pool = None
         try:
@@ -3144,7 +3265,7 @@ class App:
                              'torneio_nome': TORNEIOS.get(p['torneio'] & 1023, 'Copa')})
         empresas = []
         for n, e in sorted(st.get('empresas', {}).items()):
-            empresas.append({'nome': n, **e, 'global': sim.e_global(n, e)})
+            empresas.append({'nome': n, **e, 'global': sim.e_global(n, e), 'ref': sim.REFERENCIAS.get(n)})
         return {
             'pronto': self.state is not None, 'versao': VERSAO,
             'config': {'problemas': config_status(), 'pasta_jogo': CFG.get('pasta_jogo', ''),
@@ -3181,7 +3302,7 @@ class App:
             'zerar_pat': st.get('zerar_pat'),
             'dirigentes': self.dirigentes_view() if st else None,
             'marketing': self.marketing_view() if st else None,
-            'estatisticas': self.estatisticas_view(), 'matchday': self.matchday_view(), 'tribunal': self.tribunal_view(), 'dossie': self.dossie_view(), 'bilheteria': self.bilheteria_view(), 'museu': self.museu_view(), 'ofertas_jogo': self.ofertas_jogo_view(), 'clube_real': financas_clubes.clube(self.tid()) if self.tid() else None, 'planos_salvos': (self.state or {}).get('planos_salvos', []), 'conselho': conselho.view(self.state) if self.state else None, 'caixa_hist': (self.state or {}).get('caixa_hist', [])[-60:],
+            'estatisticas': self.estatisticas_view(), 'matchday': self.matchday_view(), 'tribunal': self.tribunal_view(), 'dossie': self.dossie_view(), 'bilheteria': self.bilheteria_view(), 'museu': self.museu_view(), 'ofertas_jogo': self.ofertas_jogo_view(), 'assumiu': (self.state or {}).get('assumiu'), 'clube_real': financas_clubes.clube(self.tid()) if self.tid() else None, 'planos_salvos': (self.state or {}).get('planos_salvos', []), 'conselho': conselho.view(self.state) if self.state else None, 'caixa_hist': (self.state or {}).get('caixa_hist', [])[-60:],
             'escalacao': self.escalacao_view() if st else None,
             'multa_estimada': {c['id']: eng.multa_rescisao(c) for c in st.get('contratos', [])
                                if c['status'] == 'ativo'} if eng and eng.hoje() else {},

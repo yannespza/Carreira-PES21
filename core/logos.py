@@ -9,7 +9,9 @@ JUNK = re.compile(r'\b(png|svg|webp|jpe?g|logo|logos|logotipo|logomarca|hd|trans
                   r'no|sem|fundo|clipart|text|seeklogo|wine|mobile|phones|others|miscellaneous|black|blue|white|'
                   r'vertical|horizontal|vector|vetor|site|simbolo|símbolo|symbol|icon|icone|thumb|digital|pharma|'
                   r'brand|marca|oficial|official|kisspng|png\w*)\b|\(\d+\)|\b\w*\d{4,}\w*\b|\b\d{1,3}\b', re.I)
-NOMES_FIXOS = {'rede condor': 'Condor', 'iti itau': 'iti Itau', 'nubank': 'Nubank', 'tim': 'TIM'}
+NOMES_FIXOS = {'mc donald\'s': "McDonald's", "mcdonald's": "McDonald's", 'pag bank': 'PagBank', 'pagbank': 'PagBank',
+               'pic pay': 'PicPay', 'picpay': 'PicPay', 'i food': 'iFood', 'ifood': 'iFood', 'citroën': 'Citroën',
+               'rede condor': 'Condor', 'iti itau': 'iti Itau', 'nubank': 'Nubank', 'tim': 'TIM'}
 
 
 def nice_name(fname):

@@ -22,7 +22,7 @@ LUA = r'''-- AppCarreiraJogo.lua (App de Carreira PES 21): leva ao jogo ABERTO o
 -- quando o jogo lê o orçamento (menu de Negociações, uma vez por sessão).
 -- Jogadores: registro de 0x17C B na memória (Cheat Table do xAranaktu); acha pelo par "nº de registro + id";
 -- seta em id+0x117 (bits 0-2), dias de lesão em id+0x118.
-local m = { version = "0.10" }
+local m = { version = "0.11" }
 local HOOK = "\x8B\x87\xF4\xCB\x6E\x01\x89\x45\xC4\x48\x8D\x55\xC4\x48\x8D\x4D\xD0"
 local TAM = __TAM__
 local ORC, ORC2 = 0x16ECBF4, 0x16ECC04
@@ -431,6 +431,42 @@ local function ler_jogo(b)
     escrever("estado_jogo.txt", table.concat(saida, "\n") .. "\n")
 end
 
+-- 0.11: tabela de TODOS os jogadores do Master League (começa no próprio início do bloco: registros de 0x17C,
+-- nº de registro em +0x2C = índice). Despeja 24 B por jogador: id, time, valor, salário, fim do contrato, dias
+-- de lesão, listas (transferência/empréstimo/listado), seta e energia.
+local ultimo_todos = nil
+local function ler_todos(b)
+    local pedido = ler("ler_todos.txt")
+    pedido = pedido and pedido:match("%d+")
+    if not pedido or pedido == ultimo_todos then return end
+    ultimo_todos = pedido
+    local R = 0x17C
+    local partes, n = {}, 0
+    local bloco = 2000
+    while n < 60000 do
+        local x = memory.read(b + n * R, R * bloco)
+        if not x or #x < R then break end
+        local fim = false
+        for k = 0, bloco - 1 do
+            local o = k * R
+            if o + R > #x then fim = true; break end
+            local nreg = memory.unpack("u32", x:sub(o + 0x2D, o + 0x30))
+            if nreg ~= n then fim = true; break end
+            local lst = x:byte(o + 0x14B)
+            local flags = bit.bor(bit.band(bit.rshift(lst, 1), 3), bit.lshift(bit.band(bit.rshift(x:byte(o + 0x140), 1), 1), 2))
+            partes[#partes + 1] = x:sub(o + 0x31, o + 0x34) .. x:sub(o + 0x12D, o + 0x130) .. x:sub(o + 0x175, o + 0x178) ..
+                x:sub(o + 0x15D, o + 0x160) .. x:sub(o + 0x139, o + 0x13C) .. x:sub(o + 0x149, o + 0x149) ..
+                string.char(flags) .. string.char(bit.band(x:byte(o + 0x148), 7)) .. string.char(bit.band(x:byte(o + 0x147), 0x7F))
+            n = n + 1
+        end
+        if fim then break end
+    end
+    local f = io.open(PASTA .. "todos_jogadores.bin", "wb")
+    if f then f:write(table.concat(partes)); f:close() end
+    escrever("todos_jogadores.txt", "id=" .. pedido .. "\nhora_unix=" .. agora() .. "\nregistros=" .. n .. "\n")
+    log("AppCarreiraJogo: " .. n .. " jogadores lidos da memória")
+end
+
 function m.display_frame(ctx)
     quadro = quadro + 1
     if quadro % 120 ~= 0 then return end
@@ -452,6 +488,7 @@ function m.display_frame(ctx)
     local txt = ler("aplicar_jogo.txt")
     if txt and txt ~= "" then aplicar(b, txt) end
     if quadro % 300 == 0 then ler_jogo(b) end
+    if quadro % 720 == 360 then ler_todos(b) end
 end
 
 function m.overlay_on(ctx)
@@ -564,6 +601,7 @@ def estado(pasta_jogo):
     out['plano'] = v >= (0, 5)
     out['formacao'] = v >= (0, 8)
     out['energia'] = v >= (0, 10)
+    out['todos'] = v >= (0, 11)
     out['pronto'] = out['aberto'] and bool(out.get('base'))
     return out
 
@@ -640,6 +678,40 @@ def pedir_leitura(pasta_jogo, pares):
         pass
     with open(alvo, 'w', newline='\n') as f:
         f.write(txt)
+
+
+def pedir_todos(pasta_jogo):
+    """Pede ao módulo (0.11+) a tabela de todos os jogadores do Master League."""
+    import time
+    p = pasta(pasta_jogo)
+    os.makedirs(p, exist_ok=True)
+    pid = str(int(time.time()))
+    with open(os.path.join(p, 'ler_todos.txt'), 'w', newline='\n') as f:
+        f.write(pid + '\n')
+    return pid
+
+
+def ler_todos(pasta_jogo):
+    """{'id', 'hora', 'jogadores': {id: {...}}} da última leitura (todos_jogadores.bin) ou None.
+    valor e salário em euros; time_id None = sem clube; listas: transferencia/emprestimo/listado."""
+    import struct
+    p = pasta(pasta_jogo)
+    try:
+        cab = dict(l.split('=', 1) for l in open(os.path.join(p, 'todos_jogadores.txt')).read().split() if '=' in l)
+        raw = open(os.path.join(p, 'todos_jogadores.bin'), 'rb').read()
+    except (OSError, ValueError):
+        return None
+    out = {}
+    for i in range(len(raw) // 24):
+        pid, tm, val, sal, ano, mes, dia, dias, fl, seta, en = struct.unpack_from('<IIIIHBBBBBB', raw, i * 24)
+        if not pid:
+            continue
+        out[pid] = {'time_id': None if tm == 0xFFFFFFFF else (tm & 0x3FFFFFFF) >> 14, 'valor': val * 100,
+                    'salario': sal * 100, 'fim': f'{ano:04d}-{mes:02d}-{dia:02d}' if ano else None, 'dias': dias,
+                    'transferencia': bool(fl & 1), 'emprestimo': bool(fl & 2), 'listado': bool(fl & 4),
+                    'seta': seta, 'energia': en}
+    return {'id': cab.get('id'), 'hora': int(cab.get('hora_unix') or 0), 'registros': int(cab.get('registros') or 0),
+            'jogadores': out}
 
 
 def ler_estado(pasta_jogo):

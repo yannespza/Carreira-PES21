@@ -120,8 +120,9 @@ def apagar_clima(caminho):
         pass
 
 
-def bloco_torcida(clube_id, clube_nome, prox, rivais_ids, nomes):
-    """Texto do bloco do app no crowd_behavior.ini e a descrição da regra aplicada no próximo jogo."""
+def bloco_torcida(clube_id, clube_nome, prox, rivais_ids, nomes, publico=None):
+    """Texto do bloco do app no crowd_behavior.ini e a descrição da regra aplicada no próximo jogo.
+    publico = {'base_home': %} (jogo em casa: bilheteria) ou {'base_away': %} (fora: torcida que viaja)."""
     L, regra = [], None
     for r in sorted(set(rivais_ids or [])):
         a, b = sorted((int(clube_id), int(r)))
@@ -131,6 +132,12 @@ def bloco_torcida(clube_id, clube_nome, prox, rivais_ids, nomes):
         if eh_paulista_grande(nomes.get(m, prox.get('mn', ''))) and eh_paulista_grande(nomes.get(v, prox.get('vn', ''))):
             L += [f'[team:{v}]', 'base_away = 0', '', f'[team:{m}]', 'base_home = 100', '']
             regra = {'tipo': 'torcida_unica', 'texto': 'Torcida única (determinação FPF/MP-SP): 100% mandante, 0% visitante'}
+        elif publico:
+            L += [f'[team:{int(clube_id)}]'] + [f'{k} = {int(v)}' for k, v in publico.items()] + ['']
+            if 'base_home' in publico:
+                regra = {'tipo': 'publico', 'texto': f"Público pela bilheteria do app: {int(publico['base_home'])}% do estádio"}
+            else:
+                regra = {'tipo': 'publico', 'texto': f"Torcida que viaja: {int(publico['base_away'])}% do setor visitante"}
     return '\n'.join([INI_INI] + L + [INI_FIM]) + '\n', regra
 
 

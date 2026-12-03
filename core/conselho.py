@@ -65,7 +65,8 @@ def processar(st, pos_atual, jovens_10, mundo_m, eleicao_info):
     c['primeira'] = c['primeira'] or t
     reg_ant = c['temporadas'].get(str(t - 1))
     # guarda a última posição vista de cada temporada
-    c['temporadas'].setdefault(str(t), {})['pos'] = pos_atual or c['temporadas'][str(t)].get('pos')
+    _tt = c['temporadas'].setdefault(str(t), {})
+    _tt["pos"] = pos_atual or _tt.get("pos")
     if reg_ant and reg_ant.get('meta') and not reg_ant.get('resultado'):
         caixa = (st.get('dinheiro') or {}).get('orc_transf')
         ok = avaliar(reg_ant, reg_ant.get('pos'), caixa, reg_ant.get('jovens_10', 0))
