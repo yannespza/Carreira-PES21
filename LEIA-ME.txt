@@ -1091,3 +1091,10 @@ VERSÃO 4.34.0 · borda do PES com permissão de administrador
 VERSÃO 4.34.1 · botão "Permitir como administrador" sempre à vista
 - Em Sistema > "Dois monitores", o botão aparece sempre que a permissão ainda não foi dada (antes só aparecia depois
   de o app tentar mexer na janela com o PES aberto).
+
+VERSÃO 4.35.0 · transferências pelo menu do PES
+- Teste de 03/12: o PES deu como concluída a compra que o app escreveu no save, mas o jogador não mudou de clube, e
+  depois disso o jogo não conseguia mais salvar a carreira de teste. O app não escreve mais negócios no save.
+- Quando o diretor de futebol acerta uma compra ou venda, ele manda uma mensagem com o valor combinado e você faz o
+  negócio no menu Negociações do PES.
+- Os avisos que pedem para fechar o jogo agora dizem para SALVAR a carreira no PES antes.

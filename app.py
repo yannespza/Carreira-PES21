@@ -553,7 +553,7 @@ class App:
 
     def exigir_jogo_fechado(self, oque):
         if self.game_running():
-            raise ValueError(f'Feche o PES antes de {oque}. Com o jogo aberto ele pode gravar por cima.')
+            raise ValueError(f'Salve a carreira no PES e feche o jogo antes de {oque}. Com o jogo aberto ele pode gravar por cima.')
 
     def backups_view(self):
         bks = savedata.listar_backups(os.path.join(DATA, 'backups_save'))
@@ -2649,23 +2649,42 @@ class App:
         (tabela de negócios). O jogo faz a troca de clube na data, como se você tivesse fechado pelo menu.
         Só no espaço de teste até você marcar 'Funcionou no jogo' (tipo 'transferencia')."""
         car, st = self.career, self.state or {}
-        if not car or not st.get('data') or not CFG.get('efetivar_transferencias', True):
+        if not car or not st.get('data'):
+            return
+        m = mercado._m(st)
+        compras = [n for n in m['negociacoes'] if n['status'] in ('acertada', 'pronta') and not n.get('no_jogo')]
+        vendas = [p for p in m['propostas'] if p['status'] in ('aprovada', 'pronta') and not p.get('no_jogo')]
+        if not CFG.get('efetivar_transferencias', False):
+            # 4.35 (teste de 03/12): o PES deu o negócio escrito pelo app como concluído, mas o jogador não mudou de
+            # clube, e depois disso o jogo não conseguia mais salvar a carreira. Desligado: o app avisa o que o diretor
+            # acertou e você faz o negócio no menu do PES.
+            for x, tipo in [(n, 'compra') for n in compras] + [(p, 'venda') for p in vendas]:
+                j = x.get('jogador') or {}
+                v = x.get('custo') if tipo == 'compra' else x.get('valor')
+                x['no_jogo'] = {'manual': True, 'em': st.get('data')}
+                txt = (f"Acertei {'a compra' if tipo == 'compra' else 'a venda'} de {j.get('nome', '')} por {sim.fmt_eur(v or 0)}. "
+                       'Para valer no jogo, faça a proposta (ou aceite a oferta) no menu Negociações do PES com esse valor.')
+                assunto = f"Faça no PES: {'contratar' if tipo == 'compra' else 'vender'} {j.get('nome', '')}"
+                if self.engine:
+                    self.engine.s.setdefault('mensagens', []).append(
+                        {'id': self.engine._id(), 'data': st.get('data'), 'empresa': '__diretoria__',
+                         'de': 'Diretor de futebol · ' + self.clube(), 'assunto': assunto, 'texto': txt,
+                         'tipo': 'diretoria', 'oferta_id': None, 'lida': False})
+            if compras or vendas:
+                self.status['aviso'] = 'Negócio acertado pelo diretor: faça a transferência no menu Negociações do PES (veja as mensagens).'
             return
         try:
             self.gravacao_liberada('transferencia')
         except ValueError:
             return
-        m = mercado._m(st)
-        compras = [n for n in m['negociacoes'] if n['status'] in ('acertada', 'pronta') and not n.get('no_jogo')]
-        vendas = [p for p in m['propostas'] if p['status'] in ('aprovada', 'pronta') and not p.get('no_jogo')]
         if not (compras or vendas) or os.path.getmtime(car.path) != car.mtime:
             return
         if self.game_running():
             # teste de 03/12: gravado com a carreira já aberta no PES, o negócio nunca chegou ao jogo (ele trabalha com
             # a cópia da memória e salva por cima). Só grava com o PES fechado; o dinheiro sai junto.
             nomes = ', '.join(x['jogador']['nome'] for x in compras + vendas)
-            self.status['aviso'] = (f'Negócio pronto ({nomes}). Para ele entrar no PES, feche o jogo: o app grava no save '
-                                    'sozinho e aí você abre o PES e carrega a carreira.')
+            self.status['aviso'] = (f'Negócio pronto ({nomes}). Para ele entrar no PES, SALVE a carreira no jogo e depois '
+                                    'feche o PES: o app grava no save sozinho e aí você abre o PES e carrega a carreira.')
             return
         hoje = sim.s2d(st['data'])
         jan = mercado.janela(st, hoje)
@@ -3239,7 +3258,7 @@ class App:
             return None
         try:
             v = mercado.view(st, sim.s2d(st['data']) if st.get('data') else None)
-            v['efetivar'] = 'sim' if 'transferencia' in CFG.get('gravacoes_confirmadas', []) else \
+            v['efetivar'] = 'nao' if not CFG.get('efetivar_transferencias', False) else 'sim' if 'transferencia' in CFG.get('gravacoes_confirmadas', []) else \
                 'teste' if self.no_slot_teste() else 'nao'
             v['no_teste'] = bool(self.no_slot_teste())
             if getattr(self, '_pool', None) is not None:
@@ -4381,6 +4400,8 @@ class H(BaseHTTPRequestHandler):
                     elif u.path == '/api/mercado/indicar':
                         mercado.indicar(A.state, int(body['id']), hoje, A.tid(), A.clube(), A.engine, ctx=A.mercado_ctx())
                     elif u.path == '/api/mercado/acertar_teste':
+                        if not CFG.get('efetivar_transferencias', False):
+                            return self.send(400, {'erro': 'Transferência pelo app desligada: faça o negócio no menu do PES.'})
                         if not A.no_slot_teste():
                             return self.send(400, {'erro': 'Só no espaço de teste.'})
                         mercado.acertar_agora(A.state, body['id'], hoje, A.tid(), A.engine, A.clube())
