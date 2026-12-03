@@ -922,7 +922,9 @@ class App:
             pass
         jv = jogovivo.situacao(CFG.get('pasta_jogo', '')) if CFG.get('pasta_jogo') else {}
         vivo = {**self.vivo_estado(), 'fila': len((self.state or {}).get('vivo_fila') or []),
-                'hist': ((self.state or {}).get('vivo_hist') or [])[-6:][::-1]}
+                'hist': ((self.state or {}).get('vivo_hist') or [])[-6:][::-1],
+                'data_jogo': (getattr(self, 'vivo_lido', None) or {}).get('data'),
+                'datas_jogo': (getattr(self, 'vivo_lido', None) or {}).get('datas')}
         return {'memoria': jv, 'vivo': vivo, 'gravacao': self.estado_gravacao(), 'backups': self.backups_view(), 'slots': self.slots_view(),
                 'modulos': mods,
                 'briefing': self.briefing_texto(), 'aovivo': self.aovivo.estado(self.names),
@@ -1142,6 +1144,9 @@ class App:
             # carreira nova no mesmo arquivo: a data voltou muito
             # (ou voltou um pouco e o save tem menos jogos do clube do que o app já registrou)
             volta = st.get('data') and car.date and car.date < sim.s2d(st['data'])
+            dv = st.get('data_vivo') or {}
+            if volta and dv.get('save') and car.date >= sim.s2d(dv['save']) and dv.get('data') == st.get('data'):
+                volta = False                  # o app andou com a data ao vivo e o jogo foi recarregado sem salvar
             menos_jogos = False
             if volta:
                 try:
@@ -2108,7 +2113,7 @@ class App:
         if not e.get('pronto') or not getattr(self, '_vivo_pares', None):
             return
         self.todos_jogo_atualizar(e, pasta)
-        jogovivo.pedir_leitura(pasta, self._vivo_pares)
+        jogovivo.pedir_leitura(pasta, self._vivo_pares, car.date)
         try:
             mt = os.path.getmtime(os.path.join(jogovivo.pasta(pasta), 'estado_jogo.txt'))
         except OSError:
@@ -2134,9 +2139,51 @@ class App:
         self.moral_data = 'jogo aberto ' + time.strftime('%H:%M:%S')
         if est.get('orc') is not None and self.state is not None:
             self.state.setdefault('dinheiro', {})['orc_transf'] = est['orc'] * savedata.UNIT
-        self.vivo_lido = {'hora': est.get('hora'), 'jogadores': len(js)}
+        self.vivo_lido = {'hora': est.get('hora'), 'jogadores': len(js), 'data': est.get('data'), 'datas': est.get('datas')}
         self.energia_viva = {pid: x['energia'] for pid, x in js.items()}
         self._energia_programa(car)
+        if est.get('data'):
+            try:
+                self.avanco_vivo(est['data'], car)
+            except Exception:
+                log(traceback.format_exc())
+
+    def avanco_vivo(self, data_txt, car):
+        """4.24: o módulo 0.12 lê a data do jogo na memória. Quando o calendário anda no PES (sem salvar), o app
+        anda junto: patrocinadores, diretoria, mercado, comissão, DM e mensagens chegam no dia certo. Os resultados
+        dos jogos continuam vindo do save."""
+        st = self.state
+        if not st or not st.get('data') or not self.engine or not CFG.get('data_ao_vivo', True):
+            return
+        try:
+            nova = dt.date.fromisoformat(data_txt)
+        except ValueError:
+            return
+        atual = sim.s2d(st['data'])
+        base_save = car.date or atual
+        if nova <= atual or nova < base_save or (nova - base_save).days > 60:
+            return
+        if time.time() - getattr(self, '_vivo_avanco_t', 0) < 15:
+            return                                   # o jogo está passando dias rápido: junta numa volta só
+        self._vivo_avanco_t = time.time()
+
+        class _CarNaData:
+            def __init__(s, c, d):
+                s._c, s.date = c, d
+
+            def __getattr__(s, k):
+                return getattr(s._c, k)
+        cd = _CarNaData(car, nova)
+        self.engine.avancar(nova)
+        st['data_vivo'] = {'data': sim.d2s(nova), 'save': sim.d2s(base_save), 'em': time.strftime('%d/%m %H:%M:%S')}
+        for f in (self.presidente_processar, lambda: self.carreira_processar(cd, False)):
+            try:
+                f()
+            except Exception:
+                log(traceback.format_exc())
+        self.aplicar_creditos()
+        self.persist()
+        log('data do jogo ao vivo:', sim.d2s(nova), '(save em', sim.d2s(base_save) + ')')
 
     def _energia_programa(self, car):
         """Programa de recuperação (depois de cada jogo) e volta sem ritmo, direto na energia do jogo aberto."""
@@ -3273,7 +3320,7 @@ class App:
                        'tecnico_nome': CFG.get('tecnico_nome', ''), 'primeira': not CFG.get('configurado')},
             'clube': self.clube() if (self.time or self.state is not None or CFG.get('clube')) else '', 'time': self.time_view(),
             'moeda': {'cod': sim.MOEDA['cod'], 'simbolo': sim.moeda()[0], 'taxa': sim.moeda()[1],
-                      'opcoes': {k: v[0] for k, v in sim.MOEDAS.items()}}, 'elenco': self.elenco_view(), 'mercado': self.mercado_view(), **self.extras_view(), 'moral_data': self.moral_data, 'data': st.get('data'), 'dinheiro': st.get('dinheiro', {}), 'taxa_transf': self._taxa_transf(),
+                      'opcoes': {k: v[0] for k, v in sim.MOEDAS.items()}}, 'elenco': self.elenco_view(), 'mercado': self.mercado_view(), **self.extras_view(), 'moral_data': self.moral_data, 'data': st.get('data'), 'data_vivo': (st.get('data_vivo') or {}).get('data') == st.get('data') and (st.get('data_vivo') or {}).get('save') != st.get('data'), 'dinheiro': st.get('dinheiro', {}), 'taxa_transf': self._taxa_transf(),
             'atratividade': eng.atratividade() if eng else None, 'forma': eng.forma() if eng else '',
             'partidas': partidas[::-1], 'tabela': st.get('tabela'),
             'linha_tempo': [{**p, 'mandante_nome': nm(p['mandante']), 'visitante_nome': nm(p['visitante']),

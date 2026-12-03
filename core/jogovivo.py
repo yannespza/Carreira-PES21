@@ -22,7 +22,7 @@ LUA = r'''-- AppCarreiraJogo.lua (App de Carreira PES 21): leva ao jogo ABERTO o
 -- quando o jogo lê o orçamento (menu de Negociações, uma vez por sessão).
 -- Jogadores: registro de 0x17C B na memória (Cheat Table do xAranaktu); acha pelo par "nº de registro + id";
 -- seta em id+0x117 (bits 0-2), dias de lesão em id+0x118.
-local m = { version = "0.11" }
+local m = { version = "0.12" }
 local HOOK = "\x8B\x87\xF4\xCB\x6E\x01\x89\x45\xC4\x48\x8D\x55\xC4\x48\x8D\x4D\xD0"
 local TAM = __TAM__
 local ORC, ORC2 = 0x16ECBF4, 0x16ECC04
@@ -404,12 +404,66 @@ local function achar_base()
     end
 end
 
+-- 0.12: data do jogo ao vivo. O app manda um trecho que fica logo antes da data no Master League
+-- (ano + dias do ano + ano: "eb 07 6d 01 00 00 eb 07"); a data (ano u16, mês, dia) começa 6 B depois do início.
+-- Procura no bloco do Master League; se não achar, uma vez em toda a memória. Devolve a maior data entre as cópias.
+local data_anc, data_addrs = nil, {}
+local function ler_data(b, anc)
+    if anc ~= data_anc then data_anc, data_addrs = anc, {} end
+    local ok = {}
+    for _, a in ipairs(data_addrs) do
+        if memory.read(a + 2, 4) == anc:sub(3, 6) then table.insert(ok, a) end
+    end
+    local t0 = tonumber(agora()) or 0
+    if #ok == 0 and (not data_addrs.feito or t0 - data_addrs.feito > 300) then
+        data_addrs = {feito = t0}
+        local p, fim = b, b + TAM
+        while #ok < 8 do
+            local r = memory.search(anc, p, fim)
+            if not r then break end
+            table.insert(ok, num(r)); p = num(r) + 1
+        end
+        if #ok == 0 then
+            regioes(function(ini, tam, tipo)
+                if #ok >= 8 or tam > 0x40000000 then return end
+                local q, fq = ini, ini + tam
+                while #ok < 8 do
+                    local r = memory.search(anc, q, fq)
+                    if not r then break end
+                    local a = num(r)
+                    if a ~= num(ffi.cast("const char*", anc)) then table.insert(ok, a) end
+                    q = a + 1
+                end
+            end)
+        end
+        for _, a in ipairs(ok) do table.insert(data_addrs, a) end
+        log("AppCarreiraJogo: data do jogo em " .. #ok .. " lugar(es) da memória")
+    elseif #ok > 0 then
+        local f = data_addrs.feito
+        data_addrs = ok
+        data_addrs.feito = f
+    end
+    local melhor, lista = nil, {}
+    for _, a in ipairs(ok) do
+        local x = memory.read(a + 6, 4)
+        local v = string.format("%04d-%02d-%02d", x:byte(1) + x:byte(2) * 256, x:byte(3), x:byte(4))
+        table.insert(lista, memory.hex(a) .. ":" .. v)
+        if not melhor or v > melhor then melhor = v end
+    end
+    return melhor, table.concat(lista, ",")
+end
+
 -- 0.9: leitura ao vivo para o app (setas, dias de lesão, energia, contrato, salário e orçamento)
 local cache_ler = {}
 local function ler_jogo(b)
     local t = ler("ler_jogo.txt")
     if not t or t == "" then return end
     local saida = {"hora_unix=" .. agora(), "orc=" .. i32(b + ORC)}
+    local anc = t:match("\nd (%x+)")
+    if anc and #anc >= 16 then
+        local d, lista = ler_data(b, de_hex(anc))
+        if d then table.insert(saida, "data=" .. d); table.insert(saida, "datas=" .. lista) end
+    end
     for nreg, pid in t:gmatch("\nj (%d+) (%d+)") do
         local chave = memory.pack("u32", tonumber(nreg)) .. memory.pack("u32", tonumber(pid))
         local a = cache_ler[chave]
@@ -665,11 +719,19 @@ def escrever_dica(pasta_jogo, orc, orc2, teto):
         f.write(f'id={int(time.time())}\norc={int(orc)}\norc2={int(orc2)}\nteto={int(teto)}\n')
 
 
-def pedir_leitura(pasta_jogo, pares):
-    """pares: [(nreg, id)] do elenco. O módulo escreve estado_jogo.txt a cada ~5 s."""
+def ancora_data(data):
+    """Trecho que fica logo antes da data no Master League: ano u16 + dias do ano u16 + 0 u16 + ano u16 (o da data).
+    data = datetime.date do save."""
+    import struct, calendar
+    return struct.pack('<HHHH', data.year, 366 if calendar.isleap(data.year) else 365, 0, data.year).hex()
+
+
+def pedir_leitura(pasta_jogo, pares, data=None):
+    """pares: [(nreg, id)] do elenco. O módulo escreve estado_jogo.txt a cada ~5 s.
+    data (date do save): o módulo 0.12+ devolve também a data do jogo ao vivo."""
     p = pasta(pasta_jogo)
     os.makedirs(p, exist_ok=True)
-    txt = 'leitura\n' + ''.join(f'j {n} {i}\n' for n, i in pares)
+    txt = 'leitura\n' + (f'd {ancora_data(data)}\n' if data else '') + ''.join(f'j {n} {i}\n' for n, i in pares)
     alvo = os.path.join(p, 'ler_jogo.txt')
     try:
         if open(alvo).read() == txt:
@@ -726,6 +788,10 @@ def ler_estado(pasta_jogo):
             out['hora'] = int(ln.split('=', 1)[1] or 0)
         elif ln.startswith('orc='):
             out['orc'] = int(ln.split('=', 1)[1])
+        elif ln.startswith('data='):
+            out['data'] = ln.split('=', 1)[1].strip()
+        elif ln.startswith('datas='):
+            out['datas'] = ln.split('=', 1)[1].strip()
         elif ln.startswith('j '):
             x = ln.split()
             if len(x) >= 7:

@@ -380,6 +380,9 @@ class Engine:
     def avancar(self, nova_data: dt.date, primeira_leitura=False):
         """Roda a simulação do último dia conhecido até a nova data."""
         antiga = self.hoje()
+        dv = self.s.get('data_vivo') or {}
+        if antiga and nova_data < antiga and dv.get('data') == d2s(antiga):
+            return          # o app já andou com a data ao vivo do jogo; save mais antigo não volta o calendário
         self.s['data'] = d2s(nova_data)
         if primeira_leitura or antiga is None:
             self.s['ultima_semana'] = d2s(nova_data)

@@ -944,3 +944,12 @@ VERSÃO 4.23.0 · auxiliar com os pés no chão e tela sem piscar
   mais difíceis; "muito provável" só quando o negócio é realmente fácil.
 - A aba Mídia, as notícias, as redes e a foto do técnico não piscam mais a cada 3 segundos: a tela só redesenha o que
   mudou (o que você está digitando também não some mais).
+
+VERSÃO 4.24.0 · data do jogo ao vivo (teste)
+- Com o PES aberto, o módulo do jogo (AppCarreiraJogo 0.12) passa a ler a data da carreira direto da memória. Quando
+  o calendário anda no PES, o app anda junto, sem precisar salvar: patrocinadores (ofertas, respostas e pagamentos),
+  diretoria, diretor de futebol, mercado, comissão técnica, DM e mensagens chegam no dia certo. O resultado dos jogos
+  continua vindo do save. No topo, a data mostra "· ao vivo" quando veio do jogo.
+- Se você recarregar a carreira sem ter salvo, o app não volta o calendário nem perde nada.
+- Para testar: feche e abra o PES (módulo novo), entre na carreira, avance alguns dias SEM salvar e veja a data do app.
+  Em Sistema aparece "Data lida do jogo".

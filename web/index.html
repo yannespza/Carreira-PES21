@@ -984,7 +984,7 @@ function rSistema(){const el=$('sisBox');if(!el||!SIS)return;const G=SIS.gravaca
      :!V.pronto?['ambar','PES aberto · procurando o Master League','Entre na carreira no PES: o app acha o Master League sozinho em alguns segundos. Se demorar, abra o menu de <b>Negociações</b> uma vez.']
      :['verde','PES aberto · aplicando na hora','Moral, dinheiro, lesões, escalação, formação e contratos entram no jogo aberto em poucos segundos, e o app lê do jogo as setas, a energia e o orçamento de verdade. Pode salvar normalmente no PES.'];
    return `<div class="box"><h3>Jogo aberto <small>aplicar sem recarregar a carreira</small></h3>
-   <div class="sislin"><span><i class="dot ${est[0]}"></i><b>${est[1]}</b></span>${V.fila?`<small>${V.fila} na fila</small>`:''}</div>
+   <div class="sislin"><span><i class="dot ${est[0]}"></i><b>${est[1]}</b></span>${V.fila?`<small>${V.fila} na fila</small>`:''}</div>${V.data_jogo?`<div style="font-size:12px;color:var(--mut)">📅 Data lida do jogo: <b>${dt(V.data_jogo)}</b> <small>(${esc(V.datas_jogo||'')})</small></div>`:''}
    <p style="font-size:13px;color:var(--mut);margin-top:8px">${est[2]}</p>
    ${(V.hist||[]).length?`<div style="margin-top:8px">${V.hist.map(h=>`<div class="sislin"><span>${h.ok?'✅':'⚠️'} <b>${esc(h.motivo||'')}</b><br><small>${esc(h.hora||'')} · ${esc(h.ok?'valeu no jogo aberto':(h.detalhe||'recusado'))}</small></span></div>`).join('')}</div>`:''}
    </div>`})()}
@@ -1150,7 +1150,7 @@ function render(){
   if(S.config&&S.config.problemas.length&&!SETUP)abrirSetup(false);
   const ok=S.pronto&&S.data;
   $('clubName').textContent=(S.clube||'').toUpperCase(); if(S.versao)$('ver').textContent=S.versao;
-  $('dateChip').textContent=dt(S.data);
+  $('dateChip').textContent=dt(S.data)+(S.data_vivo?' · ao vivo':'');$('dateChip').title=S.data_vivo?'Data lida do jogo aberto (o calendário andou no PES depois do último save)':'';
   {const G=S.gravacao||{cor:S.jogo_aberto?'ambar':'verde',texto:S.jogo_aberto?'Jogo aberto':'Jogo fechado'};
    $('gDot').className='dot '+G.cor;$('gTxt').innerHTML=(G.teste?'<b class="tteste">ESPAÇO DE TESTE</b> ':'')+esc(G.texto);$('gTxt').parentElement.title=G.texto;}
   $('sRead').textContent=S.save?S.save.lido_em:'—';
