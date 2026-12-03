@@ -866,3 +866,17 @@ VERSÃO 4.18.0 · limpeza depois do jogo aberto
 - Saiu o quadro de energia e o programa de recuperação (o jogo recalcula a energia sozinho; não tinha efeito).
 - Saíram as ferramentas de teste já concluídas (teste de nomes de lesão). Capitão e batedores confirmados no jogo.
 - Textos que mandavam "recarregar a carreira" agora explicam o selo verde (PES aberto: vale na hora).
+
+VERSÃO 4.19.0 · mais coisas de verdade no jogo aberto
+- Não precisa mais abrir Negociações: com o PES aberto na carreira, o app acha o Master League sozinho em alguns
+  segundos (pelo orçamento do save). Se demorar, abrir Negociações continua funcionando.
+- O app lê do jogo aberto, a cada ~5 segundos: setas, energia, dias de lesão, contrato, salário e orçamento de
+  verdade. As telas do app ficam iguais às do jogo sem esperar o PES salvar.
+- Energia de verdade: o programa de recuperação voltou e agora funciona no jogo aberto (depois de cada jogo devolve
+  parte da energia que falta). Quem volta de lesão longa volta sem ritmo (energia baixa no jogo).
+- Insatisfação de verdade: o app usa o contador de tempo de jogo do próprio PES para saber quem está muito tempo sem
+  jogar (e a seta desse jogador cai).
+- Renovação de contrato de verdade: você indica o jogador ao diretor de futebol (Elenco > Gestão > Renovações), ele
+  negocia anos e salário e, se acertar, o novo contrato vai para o save e para o jogo aberto.
+- Aba Sistema: saiu o botão de cópia da memória; o espaço de teste ficou recolhido (opcional).
+- Feche e abra o PES de novo para carregar o módulo novo (AppCarreiraJogo 0.10).

@@ -440,6 +440,13 @@ class App:
             for j in el:
                 if j['id'] in self.energia:
                     j['energia'] = self.energia_pct(j['id'])
+            try:      # contador do próprio jogo: quanto maior, mais tempo sem jogar
+                tj = savedata.tempo_jogo(bytes(car.sf.data), ids)
+                for j in el:
+                    if j['id'] in tj:
+                        j['tempo_jogo'] = tj[j['id']]
+            except Exception:
+                log(traceback.format_exc())
             self.elenco = sorted(el, key=lambda j: savedata.ORDEM_POS.get(j.get('pos'), 99))
             posicao.registrar(self.elenco)
             self._fichas(car, nomes)
@@ -980,6 +987,11 @@ class App:
                     self.persist()
             except Exception:
                 log(traceback.format_exc())
+        try:
+            with LOCK:
+                self.vivo_leitura()
+        except Exception:
+            log(traceback.format_exc())
         path = self.find_save()
         if not path:
             self.status['erro'] = 'Não encontrei o save do Master League. Confira a pasta de saves.'
@@ -1009,6 +1021,15 @@ class App:
                     except Exception:
                         log(traceback.format_exc())
                     self.persist()
+            # renovação acertada pelo diretor ainda não gravada
+            if any(r.get('status') == 'renovado' and not r.get('no_jogo') and r.get('anos')
+                   for r in ((self.state or {}).get('elenco_gestao') or {}).get('renovacoes', [])):
+                try:
+                    with LOCK:
+                        self.renovacoes_no_jogo()
+                        self.persist()
+                except Exception:
+                    log(traceback.format_exc())
             # afastamento novo do app (indisciplina, problema pessoal...) tira o jogador do plano de jogo na hora
             try:
                 car_ = self.career
@@ -1132,6 +1153,10 @@ class App:
             self.aplicar_creditos()
             self.mundo_processar()
             self.gestao_processar(car, novas, None if novo else antes)
+            try:
+                medico.cobrar_recuperacao(st, car.date)
+            except Exception:
+                log(traceback.format_exc())
             self.carreira_processar(car, novo)
             self.assessor_processar(car, novas)
             self.escalacao_processar(car)
@@ -1494,6 +1519,7 @@ class App:
             'retro': ret, 'tecnico': {**tecnico_carreira.view(tecnico_carreira.carregar(DATA)),
                                       'arquivadas': tecnico_carreira.arquivadas(DATA)},
             'medico': {**self._medico_view(st, hoje), 'sinc': CFG.get('sincronizar_jogo', True)},
+            'energia': medico.view_energia(st, self.elenco, getattr(self, 'vivo_lido', None)),
             'ranking': self.ranking_view(),
         }
 
@@ -1872,7 +1898,8 @@ class App:
             return {'aberto': False, 'pronto': False}
         return jogovivo.estado(CFG['pasta_jogo'])
 
-    def vivo_lote(self, d_antes, setas=None, dias=None, dinheiro=0, motivo='', trocas=None, plano=None):
+    def vivo_lote(self, d_antes, setas=None, dias=None, dinheiro=0, motivo='', trocas=None, plano=None, energia=None,
+                  contratos=None):
         """Põe na fila para o jogo aberto a mesma mudança que acabou de ir para o save. d_antes = save ANTES dela
         (o módulo confere se a carreira aberta é essa). setas/dias: {id: valor}; dinheiro em euros.
         Mudança no save + na memória vale uma vez só: se recarregar, vem do save; se salvar no jogo, vem da memória."""
@@ -1881,7 +1908,9 @@ class App:
             trocas = None                     # módulo antigo (0.3) não sabe trocar trechos
         if plano and not e.get('plano'):
             plano = None
-        if not e.get('pronto') or not (setas or dias or dinheiro or trocas or plano):
+        if not e.get('energia'):
+            energia = contratos = None
+        if not e.get('pronto') or not (setas or dias or dinheiro or trocas or plano or energia or contratos):
             return False
         ids = [j['id'] for j in self.elenco or []]
         cont = savedata.contratos_clube(d_antes, ids)
@@ -1894,7 +1923,8 @@ class App:
         lote = {'sessao': e.get('sessao'), 'conf': conf, 'orc_antes': orc, 'setas': nr(setas), 'dias': nr(dias),
                 'dinheiro': int(round((dinheiro or 0) / savedata.UNIT)), 'motivo': motivo, 'criado': time.time(),
                 'trocas': [[bytes(a).hex(), bytes(b).hex()] for a, b in (trocas or [])],
-                'plano': plano}
+                'plano': plano, 'energia': nr(energia),
+                'contratos': [[cont[p]['nreg'], p, f, sal] for p, (f, sal) in (contratos or {}).items() if p in cont]}
         self.state.setdefault('vivo_fila', []).append(lote)
         self.vivo_conferir()
         return True
@@ -1927,6 +1957,126 @@ class App:
                               trocas=[(d_antes[o:o + 0x40], d[o:o + 0x40])])    # cópia do save (só a escalação:
         # um trecho com formação + escalação juntas viraria, ele mesmo, um "plano" falso na memória do Lua)
 
+    def vivo_leitura(self):
+        """4.19: com o PES aberto, o módulo acha o Master League sozinho (pelo orçamento do save, sem o menu de
+        Negociações) e devolve a cada ~5 s setas, dias de lesão, energia, contrato e orçamento de verdade."""
+        e = self.vivo_estado()
+        car = self.career
+        if not e.get('aberto') or not car or car.fin_off is None or not self.elenco:
+            return
+        pasta = CFG['pasta_jogo']
+        chave = (car.path, car.mtime)
+        if getattr(self, '_vivo_chave', None) != chave:
+            self._vivo_chave = chave
+            d = bytes(car.sf.data)
+            g = lambda k: struct.unpack_from('<i', d, car.fin_off + savedata.FIN[k])[0]
+            if not e.get('pronto'):
+                jogovivo.escrever_dica(pasta, g('orc_transf'), g('orc_transf_2'), g('teto_salario'))
+            cont = savedata.contratos_clube(d, [j['id'] for j in self.elenco])
+            self._vivo_pares = [(c['nreg'], pid) for pid, c in cont.items()]
+        if not e.get('pronto') or not getattr(self, '_vivo_pares', None):
+            return
+        jogovivo.pedir_leitura(pasta, self._vivo_pares)
+        try:
+            mt = os.path.getmtime(os.path.join(jogovivo.pasta(pasta), 'estado_jogo.txt'))
+        except OSError:
+            return
+        if mt == getattr(self, '_vivo_mt', None):
+            return
+        self._vivo_mt = mt
+        est = jogovivo.ler_estado(pasta)
+        if not est or time.time() - est.get('hora', 0) > 30:
+            return
+        js = est['jogadores']
+        for j in self.elenco:
+            x = js.get(j['id'])
+            if not x:
+                continue
+            j['moral'] = x['seta']
+            j['energia'] = x['energia']
+            j['dias_lesao_jogo'] = x['dias']
+            j['contrato_ate'] = x['fim']
+            j['salario_jogo'] = x['salario']
+            if getattr(self, 'setas_jogo', None) is not None:
+                self.setas_jogo[j['id']] = x['seta']
+        self.moral_data = 'jogo aberto ' + time.strftime('%H:%M:%S')
+        if est.get('orc') is not None and self.state is not None:
+            self.state.setdefault('dinheiro', {})['orc_transf'] = est['orc'] * savedata.UNIT
+        self.vivo_lido = {'hora': est.get('hora'), 'jogadores': len(js)}
+        self.energia_viva = {pid: x['energia'] for pid, x in js.items()}
+        self._energia_programa(car)
+
+    def _energia_programa(self, car):
+        """Programa de recuperação (depois de cada jogo) e volta sem ritmo, direto na energia do jogo aberto."""
+        st = self.state
+        if not st or not getattr(self, 'energia_viva', None):
+            return
+        meus = [p for p in getattr(self, '_partidas', None) or [] if self.tid() in (p['mandante'], p['visitante'])
+                and p.get('escalacao_mandante')]
+        ultima = max(meus, key=lambda p: p['data'])['data'] if meus else None
+        novos = medico.recuperar_vivo(st, self.energia_viva, ultima)
+        pend = {int(k): v for k, v in (st.get('energia_vivo') or {}).items()}
+        novos.update({k: v for k, v in pend.items() if k in self.energia_viva})
+        if not novos:
+            return
+        nomes = {j['id']: j['nome'] for j in self.elenco or []}
+        if self.vivo_lote(bytes(car.sf.data), energia=novos, motivo='energia: ' + ', '.join(
+                f"{nomes.get(p, p)} {self.energia_viva.get(p)}%→{v}%" for p, v in list(novos.items())[:4])):
+            st['energia_vivo'] = {}
+            log('energia levada ao jogo aberto:', novos)
+
+    def renovacoes_no_jogo(self):
+        """Renovação acertada pelo diretor vai para o jogo: fim do contrato e salário no save (tabela de contratos
+        e ficha do jogador) e, com o PES aberto, na hora."""
+        car, st = self.career, self.state or {}
+        if not car or not st.get('data') or not gestao_elenco.GRAVAR_NO_SAVE:
+            return
+        rs = [r for r in (st.get('elenco_gestao') or {}).get('renovacoes', [])
+              if r.get('status') == 'renovado' and not r.get('no_jogo') and r.get('anos')]
+        if not rs or os.path.getmtime(car.path) != car.mtime:
+            return
+        d = bytes(car.sf.data)
+        ids = [j['id'] for j in self.elenco or []]
+        cont = savedata.contratos_clube(d, ids)
+        desfazer, feitas = [], {}
+        for r in rs:
+            c = cont.get(r['id'])
+            if not c:
+                r['no_jogo'] = {'erro': 'jogador fora do elenco'}
+                continue
+            if r.get('fim') and c['fim'] != r['fim']:
+                r['no_jogo'] = {'erro': 'contrato já mudou no jogo'}
+                continue
+            y, m, dd = c['fim'].split('-')
+            fim = f"{int(y) + int(r['anos'])}-{m}-{dd}"
+            sal = int(round(c['salario'] * (1 + (r.get('aumento') or 0) / 100) / 1000) * 1000)
+            try:
+                desfazer += savedata.preparar_contrato(car.sf.data, r['id'], fim, sal, car.team_id, c['nreg'])
+                feitas[r['id']] = (fim, sal, r)
+            except Exception as e:
+                log('renovação não foi para o save:', r.get('nome'), e)
+        if not feitas:
+            return
+        try:
+            car.write(os.path.join(DATA, 'backups_save'), log, 'renovação: ' + ', '.join(x[2]['nome'] for x in feitas.values()))
+        except Exception as e:
+            for o, b_ in reversed(desfazer):
+                car.sf.data[o:o + len(b_)] = b_
+            log('renovação não gravada:', e)
+            return
+        self.save_mtime = car.mtime
+        for pid, (fim, sal, r) in feitas.items():
+            r['no_jogo'] = {'fim': fim, 'salario': sal, 'em': st.get('data')}
+            for j in self.elenco or []:
+                if j['id'] == pid:
+                    j['contrato_ate'] = fim
+        txt = ', '.join(f"{r['nome']} até {sim.s2d(fim).strftime('%d/%m/%Y')}" for fim, sal, r in feitas.values())
+        if self.vivo_lote(d, contratos={pid: (fim, sal) for pid, (fim, sal, r) in feitas.items()}, motivo='renovação: ' + txt):
+            self.status['aviso'] = f'Renovação gravada: {txt}. Levando ao jogo aberto.'
+        else:
+            self.status['aviso'] = f'Renovação gravada no save: {txt}. Vale ao carregar a carreira no PES.'
+        log('renovação gravada:', txt)
+
     def vivo_conferir(self):
         """Manda o próximo lote da fila e lê a resposta do módulo (chamado a cada volta do relógio do app)."""
         st = self.state or {}
@@ -1944,7 +2094,8 @@ class App:
             lote['pid'] = jogovivo.pedir_aplicar(
                 pasta, lote['sessao'], lote['conf'], {(n, p): v for n, p, v in lote['setas']},
                 {(n, p): v for n, p, v in lote['dias']}, lote['dinheiro'], lote['orc_antes'], lote.get('trocas'),
-                lote.get('plano'))
+                lote.get('plano'), {(n, p): v for n, p, v in lote.get('energia') or []},
+                {(n, p): (f, sal) for n, p, f, sal in lote.get('contratos') or []})
             return
         r = jogovivo.resultado(pasta)
         if r.get('atendido') != lote['pid']:
@@ -3319,8 +3470,11 @@ class H(BaseHTTPRequestHandler):
                     if u.path == '/api/comissao/prelecao':
                         comissao.prelecao(st, (st.get('proximos') or [None])[0], body.get('tom'), st.get('data'))
                     elif u.path == '/api/elenco/renovar':
+                        if body.get('indicar'):
+                            gestao_elenco.indicar_renovacao(st, int(body['id']), A.elenco or [], hoje)
                         gestao_elenco.decidir_renovacao(st, int(body['id']), bool(body.get('renovar')), hoje, clube,
                                                         A.estatisticas, eng, A.tid())
+                        A.renovacoes_no_jogo()
                     elif u.path == '/api/elenco/emprestar':
                         gestao_elenco.emprestar(st, int(body['id']), A.elenco or [], hoje, clube, eng)
                     elif u.path == '/api/elenco/insatisfeito':
@@ -3700,6 +3854,12 @@ class H(BaseHTTPRequestHandler):
                     if pr.get('custo'):
                         A.aplicar_creditos()
                     A.persist(); return self.send(200, {'ok': True, 'processo': pr})
+                if u.path == '/api/medico/recuperacao':
+                    if not A.state or not A.state.get('data'):
+                        raise ValueError('O app ainda não leu o save.')
+                    medico.contratar_recuperacao(A.state, body.get('nivel', 0), sim.s2d(A.state['data']))
+                    A.aplicar_creditos()
+                    A.persist(); return self.send(200, {'ok': True})
                 if u.path == '/api/dm/no_jogo':
                     with LOCK:
                         A.lesao_no_jogo(body.get('id'))

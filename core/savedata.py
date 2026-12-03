@@ -1118,3 +1118,47 @@ def ofertas_tecnico(data: bytes, fin_off, clubes=None):
             continue
         out.append({'time_id': tid, 'codigo': cod, 'vaga': k})
     return out
+
+
+def tempo_jogo(data: bytes, pids):
+    """Contador de tempo de jogo do próprio PES (tabela de 24 B: 0 | nº | id | valor u16 | 0xE198 u16 | ...).
+    Cada partida do clube: -1 para quem joga, +1 para quem fica de fora; quem chega começa em 30.
+    Valor alto = muito tempo sem jogar (é o que deixa o jogador insatisfeito no jogo). {id: valor}"""
+    cont = contratos_clube(data, pids)
+    out = {}
+    for pid, c in cont.items():
+        pat = struct.pack('<II', c['nreg'], pid)
+        i = data.find(pat)
+        while i != -1:
+            if data[i + 10:i + 12] == b'\x98\xe1' and data[i - 4:i] == b'\x00\x00\x00\x00':
+                out[pid] = struct.unpack_from('<H', data, i + 8)[0]
+                break
+            i = data.find(pat, i + 1)
+    return out
+
+
+def preparar_contrato(data: bytearray, pid, fim, salario=None, team_id=None, nreg=None):
+    """Renovação: grava o fim do contrato ('AAAA-MM-DD') e o salário (euros/ano) na tabela de contratos (48 B) e o fim
+    na ficha do bloco comprimido (+0x60). Devolve o desfazer."""
+    d = bytes(data)
+    c = contratos_clube(d, [pid] + [p for p in elenco(d, team_index(d, team_id))] if team_id else [pid]).get(pid)
+    if not c:
+        raise ValueError('Contrato do jogador não encontrado no save.')
+    pat = struct.pack('<IIII', pid, c['salario'] // UNIT, c['rescisao'] // UNIT, _cod_data(c['fim']))
+    i = d.find(pat)
+    if i < 0 or d.find(pat, i + 1) >= 0:
+        raise ValueError('Registro de contrato não achado (ou repetido) no save.')
+    desfazer = [(i, d[i:i + 16])]
+    if salario:
+        struct.pack_into('<I', data, i + 4, int(round(salario / UNIT)))
+    struct.pack_into('<I', data, i + 12, _cod_data(fim))
+    novo_fim = _cod_data(fim)
+
+    def fn(blob, k):
+        struct.pack_into('<I', blob, k - LESAO_DIAS + 0x60, novo_fim)
+    try:
+        desfazer += _bloco_editar(data, {(pid, nreg): fn}, team_id)
+    except Exception:
+        data[i:i + 16] = desfazer[0][1]
+        raise
+    return desfazer

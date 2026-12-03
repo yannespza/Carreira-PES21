@@ -127,7 +127,7 @@ def processar(state, hoje, mundo, engine=None):
             continue
         quem = e['jogador']
         if e.get('tipo') == 'lesao':
-            retorno_sem_ritmo(state, e)
+            sem_ritmo_vivo(state, e)
             if not e.get('voltou'):
                 e['voltou'] = True
                 mundo.noticia('retorno', e['volta'], random.Random(_seed('ret', e['id'])), jogador=quem)
@@ -238,3 +238,98 @@ def view(state, hoje, elenco_ids=None):
 # Teste no jogo (14/11): o PES recalcula a energia ao carregar a carreira (pelos minutos do último jogo e os dias
 # de descanso) e ignora o valor gravado no save. Por isso o app não grava energia (4.18: programa de recuperação saiu).
 GRAVAR_ENERGIA = False
+
+# 4.19: com o PES aberto, a energia de verdade fica na ficha do jogador na memória (id+0x116, em %). O app lê ao vivo
+# e o programa de recuperação devolve parte da energia que falta depois de cada jogo, direto no jogo aberto.
+RECUPERACAO = [
+    {'nivel': 0, 'nome': 'Sem programa', 'pct': 0, 'mensal': 0,
+     'desc': 'Recuperação normal do jogo.'},
+    {'nivel': 1, 'nome': 'Fisioterapia extra', 'pct': 15, 'mensal': 150_000,
+     'desc': 'Massagem, piscina e sessões extras de fisioterapia depois dos jogos.'},
+    {'nivel': 2, 'nome': 'Centro de recuperação', 'pct': 30, 'mensal': 350_000,
+     'desc': 'Crioterapia, botas de compressão, controle de sono e nutrição individual.'},
+    {'nivel': 3, 'nome': 'Ciência do esporte', 'pct': 45, 'mensal': 700_000,
+     'desc': 'Monitoramento por GPS e exames de sangue, câmara hiperbárica e recuperação sob medida.'},
+]
+
+
+def _deb(state, hoje, valor, motivo):
+    state.setdefault('debitos', []).append({'id': _novo_id(state.get('debitos', []), 'deb'), 'data': d2s(hoje),
+                                            'valor': int(valor), 'status': 'pendente', 'motivo': motivo})
+
+
+def contratar_recuperacao(state, nivel, hoje):
+    """Troca o programa de recuperação. O primeiro mês é cobrado na hora; depois, todo dia 1º."""
+    nivel = int(nivel)
+    if not 0 <= nivel < len(RECUPERACAO):
+        raise ValueError('Programa inválido.')
+    g = state.setdefault('gestao', {})
+    rec = g.setdefault('recuperacao', {'nivel': 0})
+    if rec.get('nivel', 0) == nivel:
+        return rec
+    p = RECUPERACAO[nivel]
+    if p['mensal']:
+        orc = (state.get('dinheiro') or {}).get('orc_transf')
+        if orc is not None and orc < p['mensal']:
+            raise ValueError(f"O orçamento de transferências ({fmt_eur(orc)}) não cobre o primeiro mês ({fmt_eur(p['mensal'])}).")
+        _deb(state, hoje, p['mensal'], f"Departamento médico: {p['nome']} ({hoje.strftime('%m/%Y')})")
+    rec.update(nivel=nivel, desde=d2s(hoje), pago_ate=hoje.strftime('%Y-%m'))
+    return rec
+
+
+def cobrar_recuperacao(state, hoje):
+    """Mensalidade do programa a cada mês novo (chamado a cada leitura do save)."""
+    rec = (state.get('gestao') or {}).get('recuperacao') or {}
+    p = RECUPERACAO[rec.get('nivel', 0)]
+    if not p['mensal'] or not hoje:
+        return
+    mes = hoje.strftime('%Y-%m')
+    pago = rec.get('pago_ate') or mes
+    a, m = map(int, pago.split('-'))
+    while (a, m) < (hoje.year, hoje.month):
+        m += 1
+        if m > 12:
+            a, m = a + 1, 1
+        _deb(state, hoje, p['mensal'], f"Departamento médico: {p['nome']} ({m:02d}/{a})")
+    rec['pago_ate'] = mes
+
+
+def recuperar_vivo(state, energia, ultima_partida):
+    """energia: {id: % atual lida do jogo aberto}. Uma vez por jogo, devolve 'pct'% do que falta.
+    Devolve {id: % novo} para gravar no jogo aberto."""
+    rec = (state.get('gestao') or {}).get('recuperacao') or {}
+    pct = RECUPERACAO[rec.get('nivel', 0)]['pct']
+    if not pct or not ultima_partida:
+        return {}
+    feitos = rec.setdefault('feitos', {})
+    out = {}
+    for pid, v in energia.items():
+        if v is None or v >= 100 or feitos.get(str(pid)) == ultima_partida:
+            continue
+        novo = int(round(v + (100 - v) * pct / 100))
+        if novo > v:
+            out[pid] = novo
+            feitos[str(pid)] = ultima_partida
+    return out
+
+
+def sem_ritmo_vivo(state, e):
+    """Quem volta de lesão longa (3+ dias) volta sem ritmo: energia baixa no jogo aberto, uma vez."""
+    if e.get('energia_retorno') is not None or not e.get('jogador_id'):
+        return
+    dias = (s2d(e['volta']) - s2d(e['data'])).days
+    pct = energia_retorno(dias)
+    if pct is None:
+        return
+    e['energia_retorno'] = pct
+    state.setdefault('energia_vivo', {})[str(e['jogador_id'])] = pct
+    e.setdefault('historico', []).append({'data': e['volta'], 'texto': f'Volta sem ritmo: energia em {pct}% '
+                                          f'depois de {dias} dias parado'})
+
+
+def view_energia(state, elenco, vivo):
+    rec = (state.get('gestao') or {}).get('recuperacao') or {}
+    lista = [{'id': j['id'], 'nome': j['nome'], 'energia': j.get('energia')} for j in elenco or [] if j.get('energia') is not None]
+    lista.sort(key=lambda x: x['energia'])
+    return {'jogadores': lista, 'programas': RECUPERACAO, 'nivel': rec.get('nivel', 0), 'desde': rec.get('desde'),
+            'vivo': bool(vivo)}

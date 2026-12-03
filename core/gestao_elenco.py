@@ -14,7 +14,7 @@ from .sim import d2s, s2d, _seed
 from .gestao import moral_ajuste
 from . import vestiario, mercado_reacoes, financas_clubes
 
-GRAVAR_NO_SAVE = False
+GRAVAR_NO_SAVE = True     # 4.19: renovação vai para o save e para o jogo aberto (empréstimo ainda não)
 AVISO_CONTRATO_DIAS = 180
 PRAZO_PROMESSA = 21
 INTERVALO_CONVERSA = 7
@@ -105,6 +105,22 @@ def checar_contratos(state, elenco, hoje, clube, engine=None):
                  "Responda na aba Elenco > Gestão.", clube)
 
 
+def indicar_renovacao(state, pid, elenco, hoje):
+    """Você indica um jogador ao diretor de futebol para renovar, a qualquer momento. Entra como pendente e o
+    diretor negocia em seguida (decidir_renovacao)."""
+    g = _g(state)
+    if any(r['id'] == pid and r['status'] == 'pendente' for r in g['renovacoes']):
+        return
+    j = next((x for x in elenco or [] if x['id'] == pid), None)
+    if not j:
+        raise ValueError('Jogador não está no elenco.')
+    if not j.get('contrato_ate'):
+        raise ValueError('Não achei o contrato desse jogador.')
+    g['renovacoes'].append({'id': pid, 'nome': j['nome'], 'pos': j.get('pos'), 'idade': j.get('idade'),
+                            'cgj': j.get('cgj'), 'fim': j['contrato_ate'], 'status': 'pendente', 'aviso': d2s(hoje),
+                            'indicado': True})
+
+
 def decidir_renovacao(state, pid, renovar, hoje, clube, estat=None, engine=None, time_id=None):
     g = _g(state)
     r = next((x for x in g['renovacoes'] if x['id'] == pid and x['status'] == 'pendente'), None)
@@ -135,7 +151,7 @@ def decidir_renovacao(state, pid, renovar, hoje, clube, estat=None, engine=None,
         moral_ajuste(state, r['nome'], 1, ds, 'renovou o contrato', 30)
         _msg(engine, ds, f"Renovação acertada: {r['nome']}",
              f"{r['nome']} renovou por {anos} ano{'s' if anos > 1 else ''}. "
-             + ('' if GRAVAR_NO_SAVE else 'A nova data de contrato será gravada no save quando a gravação for ligada.'), clube)
+             + 'O novo contrato vai para o jogo (save e, com o PES aberto, na hora).', clube)
         _repercute(state, 'renova', j, fs, ds, clube)
     else:
         r.update(status='recusou', decidido=ds)
@@ -263,7 +279,9 @@ def checar_insatisfacao(state, elenco, estat, hoje, clube, mundo=None, engine=No
         if j['id'] in ativos or j['id'] in recentes or j['nome'] in afastados or j.get('pos') == 'GL':
             continue
         share = mins.get(j['id'], 0) / (len(ult) * 90)
-        if (j.get('cgj') or 0) >= mediana and share < 0.3:
+        # o contador do próprio PES (tempo sem jogar) manda quando existe; senão, os minutos das súmulas
+        sem_jogar = j['tempo_jogo'] >= 45 if j.get('tempo_jogo') is not None else share < 0.3
+        if (j.get('cgj') or 0) >= mediana and sem_jogar:
             ds = d2s(hoje)
             g['insatisfeitos'].append({'id': j['id'], 'nome': j['nome'], 'pos': j.get('pos'), 'data': ds,
                                        'status': 'insatisfeito', 'minutos': mins.get(j['id'], 0), 'jogos': len(ult)})

@@ -22,7 +22,7 @@ LUA = r'''-- AppCarreiraJogo.lua (App de Carreira PES 21): leva ao jogo ABERTO o
 -- quando o jogo lê o orçamento (menu de Negociações, uma vez por sessão).
 -- Jogadores: registro de 0x17C B na memória (Cheat Table do xAranaktu); acha pelo par "nº de registro + id";
 -- seta em id+0x117 (bits 0-2), dias de lesão em id+0x118.
-local m = { version = "0.8" }
+local m = { version = "0.10" }
 local HOOK = "\x8B\x87\xF4\xCB\x6E\x01\x89\x45\xC4\x48\x8D\x55\xC4\x48\x8D\x4D\xD0"
 local TAM = __TAM__
 local ORC, ORC2 = 0x16ECBF4, 0x16ECC04
@@ -32,13 +32,14 @@ local PASTA, quadro, situacao = nil, 0, "iniciando"
 local ultimo_copia, ultimo_aplicar = nil, nil
 local SESSAO = "0"
 
+local base_alt = nil       -- achado sem o menu de Negociações (pelo orçamento do save)
 local function base()
-    if not data_addr then return nil end
+    if not data_addr then return base_alt end
     local r = memory.read(data_addr, 8)
     if not r or #r ~= 8 then return nil end
     local v = memory.unpack("u64", r)
     if v and v > 0x10000 and v < 0x7fffffffffff then return v end
-    return nil
+    return base_alt
 end
 
 local function escrever(nome, txt)
@@ -279,11 +280,13 @@ local function aplicar(b, txt)
         end
         return chaves[k]
     end
-    local conf, setas, dias = {}, {}, {}
-    for t, nreg, pid, a, c in txt:gmatch("\n([csd]) (%d+) (%d+) (%d+) ?(%d*)") do
+    local conf, setas, dias, energias, contratos = {}, {}, {}, {}, {}
+    for t, nreg, pid, a, c in txt:gmatch("\n([csdnk]) (%d+) (%d+) (%d+) ?(%d*)") do
         local j = jogador(nreg, pid)
         if t == "c" then table.insert(conf, {j = j, seta = tonumber(a), dias = tonumber(c)})
         elseif t == "s" then table.insert(setas, {j = j, v = tonumber(a)})
+        elseif t == "n" then table.insert(energias, {j = j, v = tonumber(a)})
+        elseif t == "k" then table.insert(contratos, {j = j, fim = tonumber(a), sal = tonumber(c)})
         else table.insert(dias, {j = j, v = tonumber(a)}) end
     end
     achar(b, todos)
@@ -322,6 +325,25 @@ local function aplicar(b, txt)
             table.insert(saida, "nao_achei " .. d.j.pid)
         end
     end
+    -- energia atual (id+0x116, bits 0-6, em %; o bit 7 é de outra coisa)
+    for _, e in ipairs(energias) do
+        if e.j.addr then
+            local a = memory.read(e.j.addr + 0x116, 1):byte()
+            local v = e.v
+            if v > 100 then v = 100 end
+            memory.write(e.j.addr + 0x116, string.char(bit.bor(bit.band(a, 0x80), v)))
+            table.insert(saida, "energia " .. e.j.pid .. " " .. bit.band(a, 0x7F) .. " " .. v)
+        end
+    end
+    -- contrato: fim (id+0x108: ano u16, mês, dia; vem como AAAAMMDD) e salário em €100 (id+0x12C)
+    for _, k in ipairs(contratos) do
+        if k.j.addr then
+            local ano, mes, dia = math.floor(k.fim / 10000), math.floor(k.fim / 100) % 100, k.fim % 100
+            memory.write(k.j.addr + 0x108, memory.pack("u16", ano) .. string.char(mes, dia))
+            if k.sal and k.sal > 0 then memory.write(k.j.addr + 0x12C, memory.pack("u32", k.sal)) end
+            table.insert(saida, "contrato " .. k.j.pid .. " " .. k.fim .. " " .. (k.sal or 0))
+        end
+    end
     for antes, depois in txt:gmatch("\nb (%x+) (%x+)") do
         local a, d = de_hex(antes), de_hex(depois)
         local onde = (#a == #d and #a >= 16) and achar_bytes(b, a) or nil
@@ -351,9 +373,68 @@ local function aplicar(b, txt)
     end
 end
 
+-- 0.9: acha o bloco do Master League sem abrir Negociações. O app manda (dica_base.txt) o orçamento, a 2ª cópia e o
+-- teto de salário do save; o módulo procura "2ª cópia + teto" nas regiões grandes e confere o orçamento 0x10 antes.
+local ultima_dica = nil
+local function achar_base()
+    local t = ler("dica_base.txt")
+    if not t then return end
+    local id = t:match("id=(%d+)")
+    if not id or id == ultima_dica then return end
+    ultima_dica = id
+    local orc, orc2, teto = tonumber(t:match("orc=(%-?%d+)")), tonumber(t:match("orc2=(%-?%d+)")), tonumber(t:match("teto=(%-?%d+)"))
+    if not (orc and orc2 and teto) then return end
+    local pat = memory.pack("i32", orc2) .. memory.pack("i32", teto)
+    local achou = nil
+    regioes(function(ini, tam, tipo)
+        if achou or tam < TAM then return end
+        local p, fimr = ini + ORC + 0x10, ini + tam - 8
+        while p < fimr do
+            local r = memory.search(pat, p, fimr + 8)
+            if not r then break end
+            local a = num(r)
+            local bb = a - 0x10 - ORC
+            if bb >= ini and i32(bb + ORC) == orc then achou = bb; break end
+            p = a + 1
+        end
+    end)
+    if achou then
+        base_alt = achou
+        log("AppCarreiraJogo: Master League achado sem o menu de Negociações (" .. memory.hex(achou) .. ")")
+    end
+end
+
+-- 0.9: leitura ao vivo para o app (setas, dias de lesão, energia, contrato, salário e orçamento)
+local cache_ler = {}
+local function ler_jogo(b)
+    local t = ler("ler_jogo.txt")
+    if not t or t == "" then return end
+    local saida = {"hora_unix=" .. agora(), "orc=" .. i32(b + ORC)}
+    for nreg, pid in t:gmatch("\nj (%d+) (%d+)") do
+        local chave = memory.pack("u32", tonumber(nreg)) .. memory.pack("u32", tonumber(pid))
+        local a = cache_ler[chave]
+        if a and memory.read(a - 4, 8) ~= chave then a = nil end
+        if not a then
+            local r = memory.search(chave, b, b + TAM)
+            a = r and (num(r) + 4) or nil
+            cache_ler[chave] = a
+        end
+        if a then
+            local x = memory.read(a + 0x108, 0x28)
+            local ano = x:byte(1) + x:byte(2) * 256
+            table.insert(saida, string.format("j %s %d %d %d %04d-%02d-%02d %d", pid,
+                bit.band(memory.read(a + SETA, 1):byte(), 7), memory.read(a + DIAS, 1):byte(),
+                bit.band(memory.read(a + 0x116, 1):byte(), 0x7F), ano, x:byte(3), x:byte(4),
+                memory.unpack("u32", memory.read(a + 0x12C, 4))))
+        end
+    end
+    escrever("estado_jogo.txt", table.concat(saida, "\n") .. "\n")
+end
+
 function m.display_frame(ctx)
     quadro = quadro + 1
     if quadro % 120 ~= 0 then return end
+    if not base() and quadro % 600 == 0 then achar_base() end
     local b = base()
     if b and situacao == "esperando o menu de Negociações" then
         situacao = "pronto"
@@ -370,6 +451,7 @@ function m.display_frame(ctx)
     end
     local txt = ler("aplicar_jogo.txt")
     if txt and txt ~= "" then aplicar(b, txt) end
+    if quadro % 300 == 0 then ler_jogo(b) end
 end
 
 function m.overlay_on(ctx)
@@ -476,15 +558,18 @@ def estado(pasta_jogo):
         idade = time.time() - int(out.get('hora_unix') or 0)
     except ValueError:
         idade = 1e9
-    out['aberto'] = idade < VIVO_MAX_IDADE and out.get('versao', '0') >= '0.3'
-    out['trocas'] = out.get('versao', '0') >= '0.4'
-    out['plano'] = out.get('versao', '0') >= '0.5'
-    out['formacao'] = out.get('versao', '0') >= '0.8'
+    v = tuple(int(x) for x in out.get('versao', '0').split('.') if x.isdigit())
+    out['aberto'] = idade < VIVO_MAX_IDADE and v >= (0, 3)
+    out['trocas'] = v >= (0, 4)
+    out['plano'] = v >= (0, 5)
+    out['formacao'] = v >= (0, 8)
+    out['energia'] = v >= (0, 10)
     out['pronto'] = out['aberto'] and bool(out.get('base'))
     return out
 
 
-def pedir_aplicar(pasta_jogo, sessao, conferir, setas=None, dias=None, dinheiro=0, orc_antes=None, trocas=None, plano=None):
+def pedir_aplicar(pasta_jogo, sessao, conferir, setas=None, dias=None, dinheiro=0, orc_antes=None, trocas=None, plano=None,
+                  energia=None, contratos=None):
     plano = dict(plano or {})
     """Pede ao módulo para mexer na memória do jogo aberto.
     conferir: [(nreg, id, seta, dias)] do save ANTES da mudança (o módulo confere se é a mesma carreira).
@@ -499,6 +584,8 @@ def pedir_aplicar(pasta_jogo, sessao, conferir, setas=None, dias=None, dinheiro=
     ln += [f'c {n} {i} {int(s)} {int(d)}' for n, i, s, d in conferir]
     ln += [f's {n} {i} {int(v)}' for (n, i), v in (setas or {}).items()]
     ln += [f'd {n} {i} {max(0, min(255, int(v)))}' for (n, i), v in (dias or {}).items()]
+    ln += [f'n {n} {i} {max(0, min(100, int(v)))}' for (n, i), v in (energia or {}).items()]
+    ln += [f'k {n} {i} {fim.replace("-", "")} {int(sal)}' for (n, i), (fim, sal) in (contratos or {}).items()]
     ln += [f'b {a} {d}' for a, d in (trocas or [])]     # trechos em hexadecimal: acha o antes e grava o depois
     if plano.get('ancora'):   # plano de jogo vivo: âncora (escalação antiga) + trechos relativos a ela
         ln.append(f"e {plano['ancora']}")
@@ -527,4 +614,49 @@ def resultado(pasta_jogo):
                 out['linhas'].append(ln)
     except OSError:
         pass
+    return out
+
+
+# ---------------------------------------------------------------- 0.9: sem Negociações e leitura ao vivo
+def escrever_dica(pasta_jogo, orc, orc2, teto):
+    """Orçamento (unidades de €100) do save, para o módulo achar o Master League sem o menu de Negociações."""
+    import time
+    p = pasta(pasta_jogo)
+    os.makedirs(p, exist_ok=True)
+    with open(os.path.join(p, 'dica_base.txt'), 'w', newline='\n') as f:
+        f.write(f'id={int(time.time())}\norc={int(orc)}\norc2={int(orc2)}\nteto={int(teto)}\n')
+
+
+def pedir_leitura(pasta_jogo, pares):
+    """pares: [(nreg, id)] do elenco. O módulo escreve estado_jogo.txt a cada ~5 s."""
+    p = pasta(pasta_jogo)
+    os.makedirs(p, exist_ok=True)
+    txt = 'leitura\n' + ''.join(f'j {n} {i}\n' for n, i in pares)
+    alvo = os.path.join(p, 'ler_jogo.txt')
+    try:
+        if open(alvo).read() == txt:
+            return
+    except OSError:
+        pass
+    with open(alvo, 'w', newline='\n') as f:
+        f.write(txt)
+
+
+def ler_estado(pasta_jogo):
+    """{'hora': unix, 'orc': €100, 'jogadores': {id: {'seta','dias','energia','fim','salario'}}} ou None."""
+    try:
+        linhas = open(os.path.join(pasta(pasta_jogo), 'estado_jogo.txt'), encoding='utf-8', errors='replace').read().splitlines()
+    except OSError:
+        return None
+    out = {'jogadores': {}}
+    for ln in linhas:
+        if ln.startswith('hora_unix='):
+            out['hora'] = int(ln.split('=', 1)[1] or 0)
+        elif ln.startswith('orc='):
+            out['orc'] = int(ln.split('=', 1)[1])
+        elif ln.startswith('j '):
+            x = ln.split()
+            if len(x) >= 7:
+                out['jogadores'][int(x[1])] = {'seta': int(x[2]), 'dias': int(x[3]), 'energia': int(x[4]),
+                                               'fim': x[5], 'salario': int(x[6]) * 100}
     return out
