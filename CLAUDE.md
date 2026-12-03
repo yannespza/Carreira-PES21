@@ -5,6 +5,7 @@ Ele mostra arquivo:linha de cada def/class/constante que bate, sem precisar ler 
 
 O usuário não programa. Responda em português, sem jargão. Uso pessoal/offline: não precisa de avisos de marca.
 Depois de publicar, lembre o usuário de reiniciar o app com o botão ⏻.
+Sempre diga se é preciso REINSTALAR o app do celular: só quando algo em `android/` mudou (o APK novo sai no release `android`; como a assinatura muda a cada build, ele precisa desinstalar o antigo antes). Mudanças em `web/` e `app.py` chegam ao celular sozinhas.
 
 ## Onde está cada coisa
 
