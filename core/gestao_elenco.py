@@ -210,7 +210,8 @@ def sugerir_emprestimos(state, elenco, estat, hoje):
             continue
         mins = (tab.get(j['id']) or {}).get('minutos') or 0
         share = mins / (jogos_time * 90) if jogos_time else 0
-        if jogos_time >= 6 and share < 0.25:
+        # o contador do próprio PES (tempo sem jogar) também vale: 45+ = encostado
+        if (jogos_time >= 6 and share < 0.25) or (j.get('tempo_jogo') or 0) >= 45:
             out.append({'id': j['id'], 'nome': j['nome'], 'pos': j.get('pos'), 'idade': j.get('idade'), 'cgj': j.get('cgj'),
                         'minutos': mins, 'motivo': f"{mins} minutos em {jogos_time} jogos do time"})
     return out
@@ -406,6 +407,10 @@ def cobrar_promessas(state, estat, hoje, clube, engine=None):
             vestiario.mexer(state, 2, 'promessa cumprida', ds)
         else:
             i.update(status='resolvido', texto=f'Promessa quebrada: só {mins} minutos em {jogos} jogos. Ele pediu para sair.')
+            ns = state.setdefault('mundo', {}).setdefault('noticias', [])
+            ns.append({'data': ds, 'tipo': 'jog_reclama', 'destaque': True, 'fonte': 'Setorista', 'jogador': i['nome'],
+                       'vazamento': True,
+                       'titulo': f"Vazou: {i['nome']} se sente enganado pelo técnico e quer deixar o {clube}"})
             moral_ajuste(state, i['nome'], -2, ds, 'promessa de minutos não cumprida', 30)
             vestiario.mexer(state, -4, f"promessa quebrada com {i['nome']}", ds)
             lst = state.setdefault('mercado', {}).setdefault('listados', [])

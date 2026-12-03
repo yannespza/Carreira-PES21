@@ -967,3 +967,15 @@ VERSÃO 4.25.0 · o mundo da carreira pela tabela do jogo
 - Finanças: patrimônio do elenco (valor de mercado do jogo quando o PES está aberto) e folha salarial contra o teto da
   diretoria, com os mais valiosos e os maiores salários.
 - A tabela de todos os jogadores agora é relida a cada 5 minutos com o PES aberto.
+
+VERSÃO 4.26.0 · clube formador, revenda, empresários e semana de clássico
+- Clube formador: todo jogador que passa pela sua base fica marcado. Quando um deles é vendido entre outros dois
+  clubes (no histórico do save), o clube recebe 5% do valor no orçamento de transferências, com mensagem e notícia.
+- Revenda: na consulta de venda dá para "Aprovar com revenda (20%)". O comprador paga 8% a menos agora e, quando
+  vender o jogador de novo, 20% do valor entra no seu orçamento. Aparece em Mercado > Revendas e clube formador.
+- Empresário: jogador do grupo principal com menos de 12 meses de contrato faz o empresário cobrar renovação; com
+  menos de 4 meses sem renovar ele ameaça sair de graça (moral cai e vira notícia).
+- Promessa de minutos quebrada agora vaza para a imprensa.
+- Jovem encostado pelo contador do próprio PES (muito tempo sem jogar) entra nas sugestões de empréstimo.
+- Semana de clássico: até 7 dias antes, o clássico vira assunto (notícia e posts), o estádio enche mais e a vitória
+  rende prêmio da diretoria no orçamento (1,5% do orçamento de transferências, entre € 200 mil e € 3 mi).

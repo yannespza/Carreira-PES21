@@ -10,7 +10,7 @@ from core import marketing, ingame, cena, imprensa, tecnico, estudio, savedata, 
 from core import rivais, vestiario, estrutura, diretoria, retro, tecnico_carreira, ranking, medico, aovivo, sumulas
 from core import assessor, dirigentes, diretor, presidente, escalacao, posicao, copia_remota, mercado
 from core import jogovivo, imprensa_jogadores
-from core import mundo_vivo
+from core import mundo_vivo, mecanicas
 from core import comissao, gestao_elenco, clube_eventos, premios, matchday, cidades, tribunal, dossie, fadiga, forca, bilheteria, museu, olheiros, financas_clubes, conselho
 from core.logos import LogoBank
 
@@ -707,6 +707,9 @@ class App:
             fx = b['escolhas'].get(prox['data'], 'padrao')
             pub = bilheteria.publico(st, fx, tor < 30, tor >= 75)
             pct = 100 * pub / max(1, b['capacidade']) + (tor - 60) / 4
+            cs = (st.get('mecanicas') or {}).get('classico_semana') or {}
+            if cs.get('data') == prox['data']:
+                pct += 12                  # clássico enche o estádio
             return {'base_home': max(10, min(100, round(pct)))}
         km = cidades.distancia_km(cidades.do_time(self.clube()) or {}, cidades.do_time(prox.get('mn', '')) or {}) or 0
         return {'base_away': max(5, min(100, round(20 + tor * 0.7 - km / 60)))}
@@ -805,6 +808,12 @@ class App:
                 md['forca']['no_jogo'] = forca.gravar(pj, prox['m'], prox['v'], casa_f, fora_f)
             else:
                 forca.desinstalar(pj)
+
+    def _receita(self, valor, motivo):
+        """Dinheiro que entra no orçamento de transferências (vai para o save com os outros lançamentos do app)."""
+        if valor and self.state is not None:
+            self.state.setdefault('debitos', []).append({'data': self.state.get('data'), 'valor': -int(valor),
+                                                         'motivo': motivo, 'status': 'pendente', 'receita': True})
 
     def _msg_app(self, de, assunto, texto, tipo='diretoria'):
         st = self.state
@@ -1241,6 +1250,11 @@ class App:
             self.mundo_processar()
             self.gestao_processar(car, novas, None if novo else antes)
             try:
+                mecanicas.bonus_classico(st, novas, self.rivais_ids(), self.tid(), self._receita, self._msg_app,
+                                         self._nome_clube, (st.get('dinheiro') or {}).get('orc_transf'))
+            except Exception:
+                log(traceback.format_exc())
+            try:
                 medico.cobrar_recuperacao(st, car.date)
             except Exception:
                 log(traceback.format_exc())
@@ -1438,8 +1452,12 @@ class App:
                     n_['nome'] = (nj.get(n_['id']) or {}).get('nome') or f"Jogador {n_['id']}"
                 g.negocios_lidos(self.negocios_save, hist, st.get('data'))
                 try:
-                    mundo_vivo.transferencias_save(st, hist, self._info_jogadores(), self._nome_clube, self._mv_ctx(),
-                                                   st.get('data'))
+                    _f, novos_h = mundo_vivo.transferencias_save(st, hist, self._info_jogadores(), self._nome_clube,
+                                                                 self._mv_ctx(), st.get('data'))
+                    info_ = self._info_jogadores()
+                    mecanicas.dinheiro_de_vendas(st, novos_h, self.tid(),
+                                                 lambda i: (nj.get(i) or {}).get('nome') or (info_(i) or {}).get('nome') or f'Jogador {i}',
+                                                 self._nome_clube, st.get('data'), self._receita, self._msg_app)
                 except Exception:
                     log(traceback.format_exc())
             except Exception:
@@ -1519,6 +1537,15 @@ class App:
                           sim.d2s(car.date) if car.date else st.get('data'))
         except Exception:
             log(traceback.format_exc())
+
+    def _semana_classico(self, st, hoje):
+        prox = (st.get('proximos') or [None])[0]
+        if not prox:
+            return
+        adv = prox['v'] if prox['m'] == self.tid() else prox['m']
+        nome_adv = self._nome_clube(adv)
+        mecanicas.semana_classico(st, prox, self.rivais_ids(), self.tid(), hoje, nome_adv,
+                                  rivais.nome_classico(self.clube(), nome_adv), self.clube())
 
     def rivais_ids(self):
         st = self.state or {}
@@ -2698,6 +2725,10 @@ class App:
                                                         mercado.janela(st, hoje), clube, eng),
             lambda: clube_eventos.checar_sequencia(st, hoje, clube, mu),
             lambda: clube_eventos.checar_convocacao(st, est, el, hoje, clube, mu, eng),
+            lambda: mecanicas.registrar_formados(st, self.juniores, (gestao_elenco._g(st).get('base') or {})),
+            lambda: mecanicas.empresario(st, el, hoje, self._msg_app, clube,
+                                         lambda n, d, ds, mot, dias: gestao.moral_ajuste(st, n, d, ds, mot, dias)),
+            lambda: self._semana_classico(st, hoje),
         ]
         for f in passos:
             try:
@@ -2762,6 +2793,10 @@ class App:
         except Exception:
             log(traceback.format_exc())
         out['premios'] = getattr(self, 'premios', None)
+        try:
+            out['mecanicas'] = mecanicas.view(st)
+        except Exception:
+            log(traceback.format_exc())
         try:
             out['mundo_vivo'] = self.mundo_vivo_view(st, hoje)
         except Exception:
@@ -3861,6 +3896,11 @@ class H(BaseHTTPRequestHandler):
                     elif u.path == '/api/mercado/cancelar':
                         mercado.cancelar(A.state, body['id'])
                     elif u.path == '/api/mercado/responder':
+                        if body.get('aprovar') and body.get('revenda'):
+                            pr = next((x for x in mercado._m(A.state)['propostas'] if x['id'] == body['id']
+                                       and x['status'] == 'consulta'), None)
+                            if pr:
+                                mecanicas.pedir_revenda(A.state, pr)
                         mercado.responder(A.state, body['id'], bool(body.get('aprovar')), hoje, A.clube(), A.engine)
                     else:
                         return self.send(404, {'erro': 'não encontrado'})

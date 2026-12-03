@@ -68,7 +68,7 @@ def transferencias_save(state, hist, info, nome_clube, ctx, hoje):
             continue
         feitos.append(_registrar(state, t['id'], j, t.get('de'), t.get('para'), t.get('valor') or 0,
                                  t.get('data') or hoje, nome_clube, 'save'))
-    return feitos
+    return feitos, novos
 
 
 def transferencias_vivo(state, antes, agora, info, nome_clube, ctx, hoje):

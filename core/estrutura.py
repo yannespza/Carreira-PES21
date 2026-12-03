@@ -201,7 +201,7 @@ def view(state, hoje):
             'acoes': [{'id': k, **a, 'custo': custo_gramado(k)} for k, a in GRAMADO_ACOES.items()],
             'desgaste_jogo': round(6 * desgaste_gramado(state), 1)}
     return {'deptos': out, 'gramado': gram, 'marca': marca(state), 'marca_bonus': bonus_atratividade(state),
-            'marca_hist': state.get('marca_hist', [])[-30:], 'debitos': state.get('debitos', [])[-12:][::-1]}
+            'marca_hist': state.get('marca_hist', [])[-30:], 'debitos': [d for d in state.get('debitos', []) if d.get('obra') or 'obra' in str(d.get('motivo', '')).lower() or d.get('id', '').startswith('deb')][-12:][::-1]}
 
 
 def registrar_marca(state, hoje):
