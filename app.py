@@ -1697,9 +1697,13 @@ class App:
         dia = min(ev['data'], hoje)
         desfazer = savedata.preparar_lesao(car.sf.data, ev['jogador_id'], cont['nreg'], dia, ev['volta'], comp)
         try:
+            # o que o jogo realmente usa: os dias que faltam, na ficha do jogador do bloco comprimido
+            hoje_jogo = sim.d2s(car.date) if car.date else hoje
+            dias = max(1, (sim.s2d(ev['volta']) - sim.s2d(hoje_jogo)).days)
+            desfazer += savedata.preparar_dias_lesao(car.sf.data, ev['jogador_id'], dias, self.tid(), cont['nreg'])
             car.write(os.path.join(DATA, 'backups_save'), log, f"lesão no jogo: {ev['jogador']}")
         except Exception:
-            for o, b in desfazer:
+            for o, b in reversed(desfazer):
                 car.sf.data[o:o + len(b)] = b
             raise
         self.save_mtime = car.mtime

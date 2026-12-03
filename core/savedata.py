@@ -672,6 +672,14 @@ def lesoes_jogo(data: bytes, hoje=None):
         if x.get('volta') and hoje:
             x['dias'] = max(0, (_dt.date.fromisoformat(x['volta']) - _dt.date.fromisoformat(hoje)).days)
         out.append(x)
+    # quem decide é o contador de dias da ficha do jogador (bloco comprimido): sem ele o jogo escala normalmente
+    les = [x['id'] for x in out if x['motivo'] == 'lesao']
+    if les:
+        dias = dias_lesao_jogo(data, les)
+        out = [x for x in out if x['motivo'] != 'lesao' or x['id'] not in dias or dias[x['id']] > 0]
+        for x in out:
+            if x['id'] in dias:
+                x['dias'] = dias[x['id']]
     return out
 
 
@@ -723,6 +731,128 @@ def preparar_lesao(data: bytearray, pid, nreg, dia, volta, competicao=17, codigo
     struct.pack_into('<I', msg, 0x48, _cod_data(volta))
     data[livre:livre + 80] = msg
     data[pos] = (cont + 1) % CAIXA_VAGAS
+    return desfazer
+
+
+# ---------------- bloco comprimido dos jogadores (dias de lesão) ----------------
+# Achado em 03/12/2026: o save guarda um bloco comprimido (zlib) com a ficha de carreira dos jogadores de cada clube
+# (registros de 0x9C B, com o código do clube no começo). Os DIAS QUE FALTAM da lesão ficam em id + 0x70 (u8):
+# Sosa 0 em 17/01, 6 em 21/01, 3 em 24/01, 0 em 30/01. Sem esse número o jogo não deixa o jogador indisponível,
+# mesmo com a lista de afastados e a mensagem do médico.
+# Estrutura: marca 20 11 09 12 00 00 00 00 | total descomprimido BE | soma dos comprimidos BE | pedaços:
+# [descomprimido BE][comprimido BE][posição do próximo pedaço a partir da marca, BE; 0 no último] + zlib.
+_BLOCO_MARCA = bytes.fromhex('2011091200000000')
+LESAO_DIAS = 0x70
+
+
+def _bloco_pedacos(data):
+    import zlib
+    m = data.find(_BLOCO_MARCA, 0x800000)
+    if m < 0:
+        return None, []
+    base = m + 8
+    total, = struct.unpack_from('>I', data, base)
+    o = base + 8
+    out = []
+    while True:
+        u, c, prox = struct.unpack_from('>III', data, o)
+        ini = o + 12
+        raw = zlib.decompress(data[ini:ini + c])
+        if len(raw) != u:
+            raise ValueError('bloco comprimido do save com tamanho inesperado')
+        out.append({'ini': ini, 'comp': c, 'raw': raw})
+        if not prox:
+            break
+        o = m + prox
+    if sum(len(p['raw']) for p in out) != total:
+        raise ValueError('bloco comprimido do save incompleto')
+    return base, out
+
+
+def _deflate_exato(raw, alvo):
+    """zlib (78 da) com exatamente 'alvo' bytes: comprime o começo e guarda o fim sem compressão (bloco 'stored'),
+    com blocos vazios para acertar o último byte. Assim o save não muda de tamanho nem de posições."""
+    import zlib
+    adl = struct.pack('>I', zlib.adler32(raw) & 0xFFFFFFFF)
+    for nivel in (9, 6, 8, 7, 5, 4, 3, 2, 1):
+        z = zlib.compress(raw, nivel)
+        if len(z) == alvo and z[:2] == b'\x78\xda':
+            return z
+        for k in range(0, 60000):
+            c = zlib.compressobj(nivel, zlib.DEFLATED, 15)
+            corpo = c.compress(raw[:len(raw) - k]) + c.flush(zlib.Z_FULL_FLUSH)
+            if corpo[:2] != b'\x78\xda':
+                break
+            fim = raw[len(raw) - k:]
+            tam = len(corpo) + 5 + k + 4
+            if tam > alvo:
+                break
+            falta = alvo - tam
+            if falta % 5 == 0:
+                vazio = b'\x00\x00\x00\xff\xff' * (falta // 5)
+                final = b'\x01' + struct.pack('<HH', k, k ^ 0xFFFF) + fim
+                z = corpo + vazio + final + adl
+                if zlib.decompress(z) == raw:
+                    return z
+    raise ValueError('não consegui regravar o bloco do save do mesmo tamanho')
+
+
+def _registro_jogador(raw, pid, team_id=None, nreg=None):
+    """Posição dos dias de lesão do jogador no bloco. Registro: nº | id | posições | … | +0x5C clube (ff ff ff ff
+    em quem chegou na temporada) | +0x60 fim do contrato | +0x64 chegada | +0x68 ff ff 00 00 | … | +0x70 dias."""
+    b = struct.pack('<I', pid)
+    i = raw.find(b)
+    while i != -1:
+        if i >= 4 and i + 0x78 <= len(raw):
+            clube = struct.unpack_from('<I', raw, i + 0x5C)[0]
+            ok = (team_id is None or clube == 0xFFFFFFFF or (clube >> 14) == team_id) and \
+                 (nreg is None or struct.unpack_from('<I', raw, i - 4)[0] & 0xFFFF == nreg)
+            ano = struct.unpack_from('<H', raw, i + 0x60)[0]
+            if ok and 2000 <= ano < 2100 and raw[i + 0x68:i + 0x6C] == b'\xff\xff\x00\x00':
+                return i + LESAO_DIAS
+        i = raw.find(b, i + 1)
+    return None
+
+
+def dias_lesao_jogo(data, pids, team_id=None):
+    """Dias de lesão que o próprio jogo conta para cada jogador (0 = disponível)."""
+    try:
+        _, peds = _bloco_pedacos(data)
+    except Exception:
+        return {}
+    blob = b''.join(p['raw'] for p in peds)
+    out = {}
+    for pid in pids:
+        i = _registro_jogador(blob, pid, team_id)
+        if i is None and team_id is not None:       # chegou de outro clube: o registro ainda traz o clube antigo
+            i = _registro_jogador(blob, pid)
+        if i is not None:
+            out[pid] = blob[i]
+    return out
+
+
+def preparar_dias_lesao(data: bytearray, pid, dias, team_id=None, nreg=None):
+    """Grava os dias de lesão do jogador no bloco comprimido (o pedaço é recomprimido do mesmo tamanho).
+    Devolve o desfazer."""
+    base, peds = _bloco_pedacos(bytes(data))
+    if base is None:
+        raise ValueError('Não achei o bloco dos jogadores no save.')
+    blob = b''.join(p['raw'] for p in peds)
+    i = _registro_jogador(blob, pid, team_id, nreg)
+    if i is None:
+        i = _registro_jogador(blob, pid, None, nreg)
+    if i is None:
+        raise ValueError('Não achei a ficha do jogador no bloco do save.')
+    pos = i
+    for p in peds:
+        if pos < len(p['raw']):
+            break
+        pos -= len(p['raw'])
+    raw = bytearray(p['raw'])
+    raw[pos] = max(0, min(255, int(dias)))
+    z = _deflate_exato(bytes(raw), p['comp'])
+    desfazer = [(p['ini'], bytes(data[p['ini']:p['ini'] + p['comp']]))]
+    data[p['ini']:p['ini'] + p['comp']] = z
     return desfazer
 
 
