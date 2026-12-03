@@ -143,15 +143,17 @@ def grupos(ordem):
     return ordem[:N_TIT], ordem[N_TIT:N_TIT + N_RES], ordem[N_TIT + N_RES:]
 
 
-def ajustar(esc, indisponivel, posicao):
+def ajustar(esc, indisponivel, posicao, sair=None):
     """Tira da escalação quem está indisponível e completa com quem pode jogar.
 
     esc: resultado de ler(); indisponivel(pid) -> motivo ou None; posicao(pid) -> sigla (GL, ZAG...).
     Regras: o titular indisponível dá lugar a um reserva da mesma posição (senão do mesmo setor, senão o 1º
     reserva de linha; goleiro só por goleiro). O reserva indisponível dá lugar ao 1º não relacionado
     disponível. Quem está indisponível vai para o fim da lista dos não relacionados.
+    sair: se vier, só esses saem (os outros indisponíveis só não entram no lugar de ninguém).
     Devolve (nova ordem, lista de mudanças em texto); a ordem não muda se não houver nada a fazer."""
     ordem = list(esc['ordem'])
+    deve_sair = (lambda p: p in sair) if sair is not None else (lambda p: bool(indisponivel(p)))
     vg = esc['vagas']
     form = esc.get('formacao')
     pid = lambda s: vg[s] if 0 <= s < len(vg) else None
@@ -180,7 +182,7 @@ def ajustar(esc, indisponivel, posicao):
     # 1) titulares
     for i in range(N_TIT):
         s = ordem[i]
-        if pid(s) is None or not indisponivel(pid(s)):
+        if pid(s) is None or not deve_sair(pid(s)):
             continue
         papel = (form[i]['papel'] if form else None) or posicao(pid(s)) or ''
         j = candidato(banco, papel)
@@ -194,7 +196,7 @@ def ajustar(esc, indisponivel, posicao):
     # 2) reservas
     for i in banco:
         s = ordem[i]
-        if pid(s) is None or not indisponivel(pid(s)):
+        if pid(s) is None or not deve_sair(pid(s)):
             continue
         papel = posicao(pid(s)) or ''
         j = candidato(fora, 'GL') if papel == 'GL' else None

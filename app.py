@@ -268,7 +268,7 @@ def team_names():
 
 
 # gravações que você já conferiu no PES (não precisam mais passar pelo espaço de teste)
-CONFIRMADAS_NO_JOGO = ['formacao', 'lesao_jogo']   # formação/tática (21/11) e lesão no jogo (03/12/2026)
+CONFIRMADAS_NO_JOGO = ['formacao', 'lesao_jogo', 'bola_parada']   # formação (21/11), lesão e capitão/batedores (03/12/2026)
 
 class App:
     def __init__(self):
@@ -999,10 +999,6 @@ class App:
                 with LOCK:
                     self.escalacao_processar(self.career)
                     self.persist()
-            # lesionado no DM sem a energia baixa gravada ainda (ex.: lesão criada agora ou versão nova do app)
-            if self.state and self.state.get('data') and medico.energia_lesionados(self.state, sim.s2d(self.state['data'])):
-                with LOCK:
-                    self.persist()
             # decisões novas do app (coletiva, imprensa, DM...) vão para o jogo sem esperar o próximo save
             if self.state and any(not a.get('jogo') for a in (self.state.get('gestao') or {}).get('moral_aj', [])) or \
                     any(e.get('tipo') == 'lesao' and not e.get('no_jogo') and e.get('volta', '') > (self.state or {}).get('data', '')
@@ -1013,6 +1009,18 @@ class App:
                     except Exception:
                         log(traceback.format_exc())
                     self.persist()
+            # afastamento novo do app (indisciplina, problema pessoal...) tira o jogador do plano de jogo na hora
+            try:
+                car_ = self.career
+                if self.escalacao and CFG.get('escalacao_auto', True) and car_ and car_.date and self.state:
+                    f_ = self._indisponivel_fn(car_.date)
+                    ant_ = set(self.state.get('escalacao_afastados') or [])
+                    if any(p and p not in ant_ and f_(p) for p in self.escalacao['vagas']):
+                        with LOCK:
+                            self.escalacao_processar(car_)
+                            self.persist()
+            except Exception:
+                log(traceback.format_exc())
             # save não mudou: se ficou crédito/multa pendente (ex.: falha ao gravar), tenta de novo
             if time.time() >= getattr(self, '_prox_tentativa', 0) and self.engine and self.career and (self.engine.pagamentos_pendentes() or any(
                     x['status'] == 'pendente' for x in (self.state or {}).get('multas', []) + (self.state or {}).get('debitos', []))
@@ -1124,9 +1132,6 @@ class App:
             self.aplicar_creditos()
             self.mundo_processar()
             self.gestao_processar(car, novas, None if novo else antes)
-            self.recuperacao_processar(car)
-            if car.date:
-                medico.energia_lesionados(st, car.date, getattr(self, 'energia', {}))
             self.carreira_processar(car, novo)
             self.assessor_processar(car, novas)
             self.escalacao_processar(car)
@@ -1170,20 +1175,6 @@ class App:
             dias = max(0, (self.energia_data - sim.s2d(uj)).days)
             b += (100 - b) * (1 - 0.45 ** dias)
         return int(round(min(100, b)))
-
-    def recuperacao_processar(self, car):
-        """Programa de recuperação do DM: mensalidade e energia extra depois de cada jogo (gravada no save)."""
-        try:
-            st = self.state
-            medico.cobrar_recuperacao(st, car.date)
-            ps = st.get('partidas') or []
-            novos = medico.recuperar(st, getattr(self, 'energia', {}) or {}, ps[-1]['chave'] if ps else None)
-            if novos:
-                pend = st.setdefault('energia_pend', {})
-                pend.update({str(k): v for k, v in novos.items()})
-                log('recuperação do DM:', len(novos), 'jogadores com energia extra')
-        except Exception:
-            log(traceback.format_exc())
 
     def caixa_conselho(self, st):
         """Histórico do orçamento (gráfico de Finanças) e metas/eleição do conselho."""
@@ -1502,10 +1493,7 @@ class App:
                         'hist': gr.get('hist', [])[-30:]},
             'retro': ret, 'tecnico': {**tecnico_carreira.view(tecnico_carreira.carregar(DATA)),
                                       'arquivadas': tecnico_carreira.arquivadas(DATA)},
-            'medico': {**self._medico_view(st, hoje),
-                       'no_jogo_confirmado': 'lesao_jogo' in CONFIRMADAS_NO_JOGO + CFG.get('gravacoes_confirmadas', []),
-                       'no_jogo_teste': bool(self.no_slot_teste())},
-            'energia': medico.view_energia(st, getattr(self, 'energia', {}) or {}, self.elenco),
+            'medico': {**self._medico_view(st, hoje), 'sinc': CFG.get('sincronizar_jogo', True)},
             'ranking': self.ranking_view(),
         }
 
@@ -1568,18 +1556,20 @@ class App:
         self.escalacao = esc
         if not esc or not CFG.get('escalacao_auto', True) or not car.date:
             return
-        indisp = self._indisponivel_fn(car.date)
-        ordem, mud = escalacao.ajustar(esc, indisp, self._posicao_fn())
-        # quem estava afastado e foi liberado vai para a 1ª vaga dos não relacionados
+        todos = self._indisponivel_fn(car.date)
+        # 4.18: só mexe UMA vez, quando o app afasta alguém novo (lesão, indisciplina...). Depois disso a escalação
+        # é sua: se você mudar no PES, o app não desfaz; quem volta de lesão você escala quando quiser.
         st = self.state
         noelenco = [p for p in esc['vagas'] if p]
-        afast_agora = [p for p in noelenco if indisp(p)]
-        antes_afast = st.get('escalacao_afastados')
-        liberados = [p for p in (antes_afast or []) if p in noelenco and p not in afast_agora]
-        for pid in reversed(liberados):
-            if escalacao.mover_para_primeiro_fora(ordem, esc['vagas'], pid):
-                mud.append(('liberado', pid, None, None))
+        afast_agora = [p for p in noelenco if todos(p)]
+        antes_afast = st.get('escalacao_afastados') or []
         st['escalacao_afastados'] = afast_agora
+        novos = {p for p in afast_agora if p not in antes_afast}
+        if not novos:
+            return
+        no_jogo = {j['id'] for j in self.elenco or [] if j.get('afastado_jogo')}
+        indisp = lambda pid: todos(pid) or ({'motivo': 'lesionado no jogo'} if pid in no_jogo else None)
+        ordem, mud = escalacao.ajustar(esc, indisp, self._posicao_fn(), sair=novos)
         if ordem == esc['ordem']:
             return
         antes = list(esc['ordem'])
@@ -1791,30 +1781,6 @@ class App:
                                 'e chega uma mensagem do médico.')
         self.vivo_lote(d_antes, dias={ev['jogador_id']: self._dias_lesao(car, ev, hoje)}, motivo=f"lesão de {ev['jogador']}")
         self.escalacao_processar(car)
-
-    def teste_codigos_lesao(self, jid, de=0, ate=15):
-        """Espaço de teste: manda mensagens do médico com os códigos de..ate para descobrir o nome de cada lesão."""
-        if not self.no_slot_teste():
-            raise ValueError('O teste de códigos só roda no espaço de teste.')
-        car, st = self.career, self.state or {}
-        if not car or not st.get('data'):
-            raise ValueError('O app ainda não leu o save.')
-        ids = [j['id'] for j in self.elenco or []]
-        cont = savedata.contratos_clube(bytes(car.sf.data), ids).get(int(jid))
-        if not cont:
-            raise ValueError('Jogador não encontrado no save.')
-        hoje = sim.d2s(car.date) if car.date else st['data']
-        volta = sim.d2s(sim.s2d(hoje) + dt.timedelta(days=10))
-        antes = bytes(car.sf.data)
-        savedata.preparar_teste_codigos(car.sf.data, int(jid), cont['nreg'], hoje, volta, list(range(int(de), int(ate) + 1)))
-        try:
-            car.write(os.path.join(DATA, 'backups_save'), log, f'teste de códigos de lesão {de}-{ate}')
-        except Exception:
-            car.sf.data[:] = antes
-            raise
-        self.save_mtime = car.mtime
-        self.status['aviso'] = (f'Mandei {int(ate) - int(de) + 1} mensagens do médico (códigos {de} a {ate}, da mais antiga '
-                                'para a mais nova). Carregue a carreira de teste e leia cada uma.')
 
     def sincronizar_jogo(self):
         """Leva ao jogo, sozinho, o que o app decidiu: lesões do departamento médico e a moral (seta de condição)
@@ -3699,12 +3665,6 @@ class H(BaseHTTPRequestHandler):
                     o = estrutura.investir(A.state, body.get('depto'), sim.s2d(A.state['data']))
                     A.aplicar_creditos(); A.persist()
                     return self.send(200, {'ok': True, 'obra': o})
-                if u.path == '/api/medico/recuperacao':
-                    if not A.state.get('data'):
-                        raise ValueError('O app ainda não leu a data da carreira.')
-                    medico.contratar_recuperacao(A.state, body.get('nivel', 0), sim.s2d(A.state['data']))
-                    A.recuperacao_processar(A.career) if A.career else None
-                    A.aplicar_creditos(); A.persist(); return self.send(200, {'ok': True})
                 if u.path == '/api/medico/tratar':
                     medico.tratar(A.state, body.get('id'), sim.s2d(A.state['data']))
                     A.aplicar_creditos(); A.persist(); return self.send(200, {'ok': True})
@@ -3749,11 +3709,6 @@ class H(BaseHTTPRequestHandler):
                     if not CFG.get('pasta_jogo'):
                         return self.send(400, {'erro': 'Pasta do jogo não configurada.'})
                     jogovivo.pedir_copia(CFG['pasta_jogo'])
-                    return self.send(200, {'ok': True})
-                if u.path == '/api/dm/teste_codigos':
-                    with LOCK:
-                        A.teste_codigos_lesao(body.get('jogador'), body.get('de', 0), body.get('ate', 15))
-                        A.persist()
                     return self.send(200, {'ok': True})
                 if u.path == '/api/dm/lesao_teste':
                     with LOCK:

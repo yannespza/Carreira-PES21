@@ -856,3 +856,13 @@ VERSÃO 4.17.6 · formação e escalação juntas com o jogo aberto
   batedores e capitão juntos, no mesmo lugar. Só troca a escalação se for o mesmo elenco (os mesmos jogadores,
   em outra ordem). Depois da 1ª vez guarda o endereço e as próximas mudanças são na hora, sem travar.
 - Feche e abra o PES de novo para carregar o módulo novo.
+
+VERSÃO 4.18.0 · limpeza depois do jogo aberto
+- Escalação automática: quando o app afasta alguém (lesão, indisciplina, problema pessoal), ele sai do plano de
+  jogo UMA vez, na hora (também com o PES aberto). Depois disso a escalação é sua: o app não desfaz o que você mudar
+  no jogo e não mexe mais em quem volta de lesão. O substituto nunca é alguém lesionado no jogo ou no app.
+- Departamento médico: o botão "Aplicar no jogo" saiu. Cada lesão mostra "✓ Já está no jogo" ou "Indo para o jogo
+  sozinho". Quem o app lesionou não aparece mais repetido em "Fora no jogo".
+- Saiu o quadro de energia e o programa de recuperação (o jogo recalcula a energia sozinho; não tinha efeito).
+- Saíram as ferramentas de teste já concluídas (teste de nomes de lesão). Capitão e batedores confirmados no jogo.
+- Textos que mandavam "recarregar a carreira" agora explicam o selo verde (PES aberto: vale na hora).
