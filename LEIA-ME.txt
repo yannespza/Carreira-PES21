@@ -820,3 +820,14 @@ VERSÃO 4.17.2 · não abre mais o app do Hunting Simulator 3
   usavam a mesma porta (8765). O App de Carreira agora usa a porta 8775.
 - Depois da atualização, o tema e o som do app voltam ao padrão uma vez (ficavam guardados junto com a porta antiga).
 - Logo depois desta atualização o app abre uma janela nova. A janela antiga vai mostrar que não conectou: pode fechá-la.
+
+VERSÃO 4.17.3 · escalação e formação com o jogo aberto (tentativa 2)
+- No teste da 4.17.1 o app mudou a escalação na memória do jogo, mas na cópia errada: a cópia que o jogo usa
+  para gravar o save. A tela do plano de jogo usa outra, o "plano de jogo" de 628 bytes (o mesmo formato do arquivo EDIT).
+- Módulo AppCarreiraJogo.lua 0.5: na primeira vez em cada sessão ele procura esse plano em toda a memória do jogo
+  (o PES pode travar 1 a 5 segundos nesse momento). Ele só grava se a escalação e a formação antigas baterem com
+  o que está no save; depois guarda o endereço e as próximas mudanças são na hora.
+- Vale para: lesionado tirado dos relacionados, escalação e formação montadas no app, capitão e batedores.
+- Se o plano não for achado, o app avisa e tudo continua valendo ao recarregar a carreira. O módulo guarda o que
+  achou em GOGOSZ\AppCarreira\plano_achados.bin para eu analisar.
+- Feche e abra o PES de novo para carregar o módulo novo.

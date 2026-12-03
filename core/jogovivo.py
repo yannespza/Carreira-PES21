@@ -22,7 +22,7 @@ LUA = r'''-- AppCarreiraJogo.lua (App de Carreira PES 21): leva ao jogo ABERTO o
 -- quando o jogo lê o orçamento (menu de Negociações, uma vez por sessão).
 -- Jogadores: registro de 0x17C B na memória (Cheat Table do xAranaktu); acha pelo par "nº de registro + id";
 -- seta em id+0x117 (bits 0-2), dias de lesão em id+0x118.
-local m = { version = "0.4" }
+local m = { version = "0.5" }
 local HOOK = "\x8B\x87\xF4\xCB\x6E\x01\x89\x45\xC4\x48\x8D\x55\xC4\x48\x8D\x4D\xD0"
 local TAM = __TAM__
 local ORC, ORC2 = 0x16ECBF4, 0x16ECC04
@@ -80,41 +80,108 @@ local function copiar(b, pedido)
 end
 
 -- acha o registro de cada jogador (primeira vez que o par nº+id aparece no bloco); guarda o endereço do id
+local function de_hex(h)
+    return (h:gsub("%x%x", function(c) return string.char(tonumber(c, 16)) end))
+end
+
+local function num(p) return tonumber(ffi.cast("uint64_t", p)) end
+
+-- acha o registro de cada jogador (primeira vez que o par nº+id aparece no bloco); guarda o endereço do id.
+-- Busca nativa (memory.search): não cria cópias do bloco na memória do Lua.
 local function achar(b, lista)
-    local falta = 0
+    local fim = b + TAM
     for _, j in ipairs(lista) do
-        if not j.addr then falta = falta + 1 end
-    end
-    local ofs, passo = 0, 0x100000
-    while ofs < TAM and falta > 0 do
-        local n = passo + 8
-        if ofs + n > TAM then n = TAM - ofs end
-        local bloco = memory.read(b + ofs, n)
-        for _, j in ipairs(lista) do
-            if not j.addr then
-                local i = string.find(bloco, j.chave, 1, true)
-                if i then j.addr = b + ofs + i - 1 + 4; falta = falta - 1 end
-            end
+        if not j.addr then
+            local r = memory.search(j.chave, b, fim)
+            if r then j.addr = num(r) + 4 end
         end
-        ofs = ofs + passo
     end
 end
 
 -- acha um trecho de bytes (primeira vez no bloco); devolve o endereço
 local function achar_bytes(b, pat)
-    local ofs, passo = 0, 0x100000
-    while ofs < TAM do
-        local n = passo + #pat
-        if ofs + n > TAM then n = TAM - ofs end
-        local i = string.find(memory.read(b + ofs, n), pat, 1, true)
-        if i then return b + ofs + i - 1 end
-        ofs = ofs + passo
-    end
-    return nil
+    local r = memory.search(pat, b, b + TAM)
+    return r and num(r) or nil
 end
 
-local function de_hex(h)
-    return (h:gsub("%x%x", function(c) return string.char(tonumber(c, 16)) end))
+-- percorre a memória do jogo (só regiões privadas de leitura e escrita, onde ficam os dados)
+local function regioes(fn)
+    local mbi = ffi.new("MEMORY_BASIC_INFORMATION[1]")
+    local tam_mbi = ffi.sizeof("MEMORY_BASIC_INFORMATION")
+    local addr, voltas = 0x10000, 0
+    while addr < 0x7FFFFFFF0000 and voltas < 400000 do
+        if ffi.C.VirtualQuery(ffi.cast("void*", addr), mbi, tam_mbi) == 0 then break end
+        local ini = num(mbi[0].BaseAddress)
+        local tam = tonumber(mbi[0].RegionSize)
+        if tam <= 0 then break end
+        if mbi[0].State == 0x1000 and mbi[0].Type == 0x20000 and (mbi[0].Protect == 0x04 or mbi[0].Protect == 0x40) then
+            fn(ini, tam)
+        end
+        addr = ini + tam
+        voltas = voltas + 1
+    end
+end
+
+-- plano de jogo de 628 B que o jogo usa de verdade (fora do bloco do Master League): acha pela escalação antiga
+-- e confere os outros trechos (formação a -0x1E0) antes de gravar
+local cache_plano = {}
+local function plano_vivo(b, txt, saida)
+    local anc_hex = txt:match("\ne (%x+)")
+    if not anc_hex then return end
+    local anc = de_hex(anc_hex)
+    local subs, rmin, rmax = {}, 0, #anc
+    for rel, a, d in txt:gmatch("\nr (%-?%d+) (%x+) (%x+)") do
+        local x = {rel = tonumber(rel), a = de_hex(a), d = de_hex(d)}
+        table.insert(subs, x)
+        if x.rel < rmin then rmin = x.rel end
+        if x.rel + #x.a > rmax then rmax = x.rel + #x.a end
+    end
+    local achados = {}
+    for _, c in ipairs(cache_plano) do
+        if memory.read(c.a, #anc) == anc then table.insert(achados, c) end
+    end
+    local varreu = false
+    if #achados == 0 then
+        varreu = true
+        local t0 = os.clock and os.clock() or 0
+        local bf = num(b) + TAM
+        regioes(function(ini, tam)
+            local p, fimr = ini - rmin, ini + tam - rmax
+            while p < fimr and #achados < 16 do
+                local r = memory.search(anc, p, fimr + #anc)
+                if not r then break end
+                local a = num(r)
+                if a > fimr then break end
+                if not (a >= num(b) and a < bf) then table.insert(achados, {a = a, ini = ini, fim = ini + tam}) end
+                p = a + 1
+            end
+        end)
+        table.insert(saida, string.format("plano varredura %.1fs", (os.clock and os.clock() or 0) - t0))
+    end
+    local f = varreu and io.open(PASTA .. "plano_achados.bin", "wb") or nil
+    local gravados = {}
+    for _, c in ipairs(achados) do
+        local ok = true
+        for _, x in ipairs(subs) do
+            if memory.read(c.a + x.rel, #x.a) ~= x.a then ok = false end
+        end
+        local time = memory.unpack("u32", memory.read(c.a - 0x1E4, 4))
+        table.insert(saida, "plano " .. memory.hex(c.a) .. " time " .. time .. (ok and " ok" or " nao_bate"))
+        if f then
+            local de = c.a - 0x300
+            if de < c.ini then de = c.ini end
+            local ate = de + 0x600
+            if ate > c.fim then ate = c.fim end
+            f:write(memory.pack("u64", c.a) .. memory.pack("u64", de) .. memory.pack("u32", ate - de) .. memory.read(de, ate - de))
+        end
+        if ok then
+            for _, x in ipairs(subs) do memory.write(c.a + x.rel, x.d) end
+            table.insert(gravados, c)
+        end
+    end
+    if f then f:close() end
+    cache_plano = gravados
+    table.insert(saida, "plano gravados " .. #gravados .. "/" .. #achados)
 end
 
 local function aplicar(b, txt)
@@ -198,7 +265,14 @@ local function aplicar(b, txt)
         table.insert(saida, "dinheiro " .. orc .. " " .. (orc + delta))
     end
     situacao = "aplicado no jogo aberto"
+    local tem_plano = txt:match("\ne %x") ~= nil
+    if tem_plano then table.insert(saida, "plano procurando") end
     fim("ok")
+    -- plano de jogo por último: a varredura da memória é a parte mais arriscada (se der erro, o resto já valeu)
+    if tem_plano then
+        plano_vivo(b, txt, saida)
+        escrever("aplicado_jogo.txt", table.concat(saida, "\n") .. "\n")
+    end
 end
 
 function m.display_frame(ctx)
@@ -328,11 +402,12 @@ def estado(pasta_jogo):
         idade = 1e9
     out['aberto'] = idade < VIVO_MAX_IDADE and out.get('versao', '0') >= '0.3'
     out['trocas'] = out.get('versao', '0') >= '0.4'
+    out['plano'] = out.get('versao', '0') >= '0.5'
     out['pronto'] = out['aberto'] and bool(out.get('base'))
     return out
 
 
-def pedir_aplicar(pasta_jogo, sessao, conferir, setas=None, dias=None, dinheiro=0, orc_antes=None, trocas=None):
+def pedir_aplicar(pasta_jogo, sessao, conferir, setas=None, dias=None, dinheiro=0, orc_antes=None, trocas=None, plano=None):
     """Pede ao módulo para mexer na memória do jogo aberto.
     conferir: [(nreg, id, seta, dias)] do save ANTES da mudança (o módulo confere se é a mesma carreira).
     setas {(nreg, id): 0..4}; dias {(nreg, id): dias}; dinheiro em unidades de €100 (soma no orçamento)."""
@@ -347,6 +422,9 @@ def pedir_aplicar(pasta_jogo, sessao, conferir, setas=None, dias=None, dinheiro=
     ln += [f's {n} {i} {int(v)}' for (n, i), v in (setas or {}).items()]
     ln += [f'd {n} {i} {max(0, min(255, int(v)))}' for (n, i), v in (dias or {}).items()]
     ln += [f'b {a} {d}' for a, d in (trocas or [])]     # trechos em hexadecimal: acha o antes e grava o depois
+    if plano:              # plano de jogo vivo: âncora (escalação antiga) + trechos relativos a ela
+        ln.append(f"e {plano['ancora']}")
+        ln += [f'r {rel} {a} {d}' for rel, a, d in plano['trechos']]
     p = pasta(pasta_jogo)
     os.makedirs(p, exist_ok=True)
     tmp = os.path.join(p, 'aplicar_jogo.tmp')

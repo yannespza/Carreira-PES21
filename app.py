@@ -1632,9 +1632,7 @@ class App:
             'tipo': 'medico', 'oferta_id': None, 'lida': False})
         aviso = ('Escalação ajustada: ' + texto + '. No jogo, volte ao menu principal e carregue a carreira de novo. '
                  'Não salve antes de recarregar.')
-        o = esc['off']
-        if self.vivo_lote(d_antes, motivo='escalação: ' + texto,
-                          trocas=[(d_antes[o:o + 0x40], bytes(car.sf.data[o:o + 0x40]))]):
+        if self.vivo_escalacao(d_antes, 'escalação: ' + texto):
             aviso = 'Escalação ajustada: ' + texto + '. Levando ao jogo aberto.'
         self.status['aviso'] = (self.status['aviso'] + ' ' + aviso) if self.status.get('aviso') else aviso
         st['aviso_recarregar'] = True
@@ -1677,6 +1675,7 @@ class App:
         self.gravacao_liberada('bola_parada')
         if os.path.getmtime(car.path) != car.mtime:
             raise ValueError('O jogo salvou de novo. Espere o app ler o save e tente outra vez.')
+        d_antes = bytes(car.sf.data)
         antes = escalacao.gravar_bola_parada(car, esc, valores)
         try:
             car.write(os.path.join(DATA, 'backups_save'), log, 'capitão e batedores')
@@ -1686,6 +1685,8 @@ class App:
             raise
         self.save_mtime = car.mtime
         esc['bola'] = escalacao.ler_bola_parada(bytes(car.sf.data), esc['off'])
+        if self.vivo_escalacao(d_antes, 'capitão e batedores'):
+            self.status['aviso'] = 'Capitão e batedores gravados. Levando ao jogo aberto.'
         try:
             self.briefing_gravar()
         except Exception:
@@ -1905,14 +1906,16 @@ class App:
             return {'aberto': False, 'pronto': False}
         return jogovivo.estado(CFG['pasta_jogo'])
 
-    def vivo_lote(self, d_antes, setas=None, dias=None, dinheiro=0, motivo='', trocas=None):
+    def vivo_lote(self, d_antes, setas=None, dias=None, dinheiro=0, motivo='', trocas=None, plano=None):
         """Põe na fila para o jogo aberto a mesma mudança que acabou de ir para o save. d_antes = save ANTES dela
         (o módulo confere se a carreira aberta é essa). setas/dias: {id: valor}; dinheiro em euros.
         Mudança no save + na memória vale uma vez só: se recarregar, vem do save; se salvar no jogo, vem da memória."""
         e = self.vivo_estado()
         if trocas and not e.get('trocas'):
             trocas = None                     # módulo antigo (0.3) não sabe trocar trechos
-        if not e.get('pronto') or not (setas or dias or dinheiro or trocas):
+        if plano and not e.get('plano'):
+            plano = None
+        if not e.get('pronto') or not (setas or dias or dinheiro or trocas or plano):
             return False
         ids = [j['id'] for j in self.elenco or []]
         cont = savedata.contratos_clube(d_antes, ids)
@@ -1924,10 +1927,33 @@ class App:
         nr = lambda m: [[cont[p]['nreg'], p, v] for p, v in (m or {}).items() if p in cont]
         lote = {'sessao': e.get('sessao'), 'conf': conf, 'orc_antes': orc, 'setas': nr(setas), 'dias': nr(dias),
                 'dinheiro': int(round((dinheiro or 0) / savedata.UNIT)), 'motivo': motivo, 'criado': time.time(),
-                'trocas': [[bytes(a).hex(), bytes(b).hex()] for a, b in (trocas or [])]}
+                'trocas': [[bytes(a).hex(), bytes(b).hex()] for a, b in (trocas or [])],
+                'plano': plano}
         self.state.setdefault('vivo_fila', []).append(lote)
         self.vivo_conferir()
         return True
+
+    def vivo_escalacao(self, d_antes, motivo):
+        """Leva ao jogo aberto o plano de jogo que acabou de ir para o save (escalação, formação, capitão):
+        a cópia do bloco do Master League e o plano de 628 B que o jogo usa de verdade (mesma estrutura do EDIT:
+        formação ativa 0x1E0 antes da escalação, batedores e capitão logo depois)."""
+        car, esc = self.career, self.escalacao
+        if not car or not esc:
+            return False
+        o = esc['off']
+        f = o - escalacao.OFF_FORM_ATIVA
+        d = bytes(car.sf.data)
+        if d_antes[f:o + 0x40] == d[f:o + 0x40]:
+            return False
+        trechos = [(0, d_antes[o:o + escalacao.TAM], d[o:o + escalacao.TAM]),
+                   (-escalacao.OFF_FORM_ATIVA, d_antes[f:f + 3 * escalacao.N_TIT], d[f:f + 3 * escalacao.N_TIT])]
+        b0 = o + escalacao.OFF_BOLA
+        if d_antes[b0:b0 + 10] != d[b0:b0 + 10]:
+            trechos.append((escalacao.OFF_BOLA, d_antes[b0:b0 + 10], d[b0:b0 + 10]))
+        plano = {'ancora': d_antes[o:o + escalacao.TAM].hex(),
+                 'trechos': [[rel, a.hex(), b.hex()] for rel, a, b in trechos]}
+        return self.vivo_lote(d_antes, motivo=motivo, plano=plano,
+                              trocas=[(d_antes[f:o + 0x40], d[f:o + 0x40])])    # cópia do save, trecho inteiro
 
     def vivo_conferir(self):
         """Manda o próximo lote da fila e lê a resposta do módulo (chamado a cada volta do relógio do app)."""
@@ -1945,11 +1971,17 @@ class App:
         if not lote.get('pid'):
             lote['pid'] = jogovivo.pedir_aplicar(
                 pasta, lote['sessao'], lote['conf'], {(n, p): v for n, p, v in lote['setas']},
-                {(n, p): v for n, p, v in lote['dias']}, lote['dinheiro'], lote['orc_antes'], lote.get('trocas'))
+                {(n, p): v for n, p, v in lote['dias']}, lote['dinheiro'], lote['orc_antes'], lote.get('trocas'),
+                lote.get('plano'))
             return
         r = jogovivo.resultado(pasta)
         if r.get('atendido') != lote['pid']:
             return
+        linhas = r.get('linhas') or []
+        if 'plano procurando' in linhas and not any(x.startswith('plano gravados') for x in linhas):
+            lote.setdefault('esperando_plano', time.time())
+            if time.time() - lote['esperando_plano'] < 40:
+                return                        # o módulo ainda está procurando o plano de jogo na memória
         fila.pop(0)
         ok = r.get('resultado') == 'ok'
         reg = st.setdefault('vivo_hist', [])
@@ -1960,6 +1992,10 @@ class App:
             log('jogo aberto: aplicado na memória:', lote['motivo'], r.get('linhas'))
             self.status['aviso'] = (f"{lote['motivo'][:1].upper()}{lote['motivo'][1:]}: já valeu no jogo aberto. "
                                     'Pode seguir jogando e salvar normalmente; não precisa recarregar a carreira.')
+            pl = [x for x in r.get('linhas') or [] if x.startswith('plano gravados')]
+            if lote.get('plano') and (not pl or pl[0].startswith('plano gravados 0/')):
+                self.status['aviso'] += (' O plano de jogo da tela do PES não foi achado na memória: a escalação vale '
+                                         'ao recarregar a carreira.')
             if any('nao_achei' in x for x in r.get('linhas') or []):
                 self.status['aviso'] += (' Uma parte não foi achada no jogo (a escalação mudou lá?): ela vale ao '
                                          'recarregar a carreira.')
@@ -2004,6 +2040,7 @@ class App:
         escalacao.validar(ordem, esc['vagas'], self._indisponivel_fn(car.date))
         antes_o = list(esc['ordem'])
         f = esc['off'] - escalacao.OFF_FORM_ATIVA
+        d_antes = bytes(car.sf.data)
         antes_f = escalacao.gravar_formacao(car, esc, vagas)
         try:
             escalacao.gravar(car, esc, ordem)
@@ -2018,6 +2055,8 @@ class App:
         self.status['aviso'] = ('Formação gravada no save. No jogo, volte ao menu principal e carregue a carreira '
                                 'de novo. Não salve antes de recarregar.')
         self.state['aviso_recarregar'] = True
+        if self.vivo_escalacao(d_antes, 'formação e escalação'):
+            self.status['aviso'] = 'Formação e escalação gravadas no save. Levando ao jogo aberto.'
         log('formação gravada pela tela')
 
     def escalacao_salvar(self, ordem):
@@ -2034,6 +2073,7 @@ class App:
         antes = list(esc['ordem'])
         if ordem == antes:
             return False
+        d_antes = bytes(car.sf.data)
         try:
             escalacao.gravar(car, esc, ordem)
             car.write(os.path.join(DATA, 'backups_save'), log, 'escalação montada na tela')
@@ -2045,6 +2085,8 @@ class App:
         self.status['aviso'] = ('Escalação gravada no save. No jogo, volte ao menu principal e carregue a carreira '
                                 'de novo. Não salve antes de recarregar.')
         self.state['aviso_recarregar'] = True
+        if self.vivo_escalacao(d_antes, 'escalação'):
+            self.status['aviso'] = 'Escalação gravada no save. Levando ao jogo aberto.'
         log('escalação gravada pela tela')
         return True
 
