@@ -795,16 +795,25 @@ class App:
             r['prob'] = fadiga.prob_lesao(r, cp['fator_alt']) if r['nivel'] == 'vermelho' else None
         snap = {str(k): v for k, v in riscos.items()}
         snap['_fator_alt'] = cp['fator_alt']
+        # 4.30: gramado ruim em casa aumenta o risco de lesão muscular (vai para o PES pelo DM)
+        cond_g = (st.get('gramado') or {}).get('cond', 80)
+        snap['_fator_gram'] = (1.6 if cond_g < 20 else 1.3 if cond_g < 35 else 1.0) if not fora else 1.0
         F.setdefault('antes', {})[prox['data']] = snap
         tit = [x['id'] for x in ((self.escalacao_view() or {}).get('titulares') or []) if x.get('id')]
         f, mot = fadiga.forca_adversario(riscos, tit, cp)
+        try:
+            sug = (getattr(self, 'dossie', None) or {}).get('sugestao') or []
+            nf, nmot = mecanicas.forca_nossa(st, prox, self.tid(), self.rivais_ids(), sug)
+        except Exception:
+            log(traceback.format_exc())
+            nf, nmot = 0, []
         pj = CFG.get('pasta_jogo') or ''
         ligado = CFG.get('forca_no_jogo', True)
-        md['forca'] = {'valor': f, 'motivos': mot, 'ligado': ligado}
+        md['forca'] = {'valor': f, 'motivos': mot, 'ligado': ligado, 'nossa': nf, 'motivos_nossa': nmot}
         if pj and os.path.isdir(os.path.join(pj, 'modules')):
             if ligado:
                 forca.instalar(pj, os.path.join(DATA, 'backups_save'), log)
-                casa_f, fora_f = (0, f) if not fora else (f, 0)
+                casa_f, fora_f = (nf, f) if not fora else (f, nf)
                 md['forca']['no_jogo'] = forca.gravar(pj, prox['m'], prox['v'], casa_f, fora_f)
             else:
                 forca.desinstalar(pj)
@@ -1078,6 +1087,7 @@ class App:
             with LOCK:
                 self.vivo_leitura()
                 self.avisos_gravar()
+                self.lista_venda_sincronizar()
         except Exception:
             log(traceback.format_exc())
         path = self.find_save()
@@ -2170,7 +2180,7 @@ class App:
         return jogovivo.estado(CFG['pasta_jogo'])
 
     def vivo_lote(self, d_antes, setas=None, dias=None, dinheiro=0, motivo='', trocas=None, plano=None, energia=None,
-                  contratos=None):
+                  contratos=None, bandeiras=None):
         """Põe na fila para o jogo aberto a mesma mudança que acabou de ir para o save. d_antes = save ANTES dela
         (o módulo confere se a carreira aberta é essa). setas/dias: {id: valor}; dinheiro em euros.
         Mudança no save + na memória vale uma vez só: se recarregar, vem do save; se salvar no jogo, vem da memória."""
@@ -2181,7 +2191,9 @@ class App:
             plano = None
         if not e.get('energia'):
             energia = contratos = None
-        if not e.get('pronto') or not (setas or dias or dinheiro or trocas or plano or energia or contratos):
+        if not e.get('bandeiras'):
+            bandeiras = None
+        if not e.get('pronto') or not (setas or dias or dinheiro or trocas or plano or energia or contratos or bandeiras):
             return False
         ids = [j['id'] for j in self.elenco or []]
         cont = savedata.contratos_clube(d_antes, ids)
@@ -2195,7 +2207,8 @@ class App:
                 'dinheiro': int(round((dinheiro or 0) / savedata.UNIT)), 'motivo': motivo, 'criado': time.time(),
                 'trocas': [[bytes(a).hex(), bytes(b).hex()] for a, b in (trocas or [])],
                 'plano': plano, 'energia': nr(energia),
-                'contratos': [[cont[p]['nreg'], p, f, sal] for p, (f, sal) in (contratos or {}).items() if p in cont]}
+                'contratos': [[cont[p]['nreg'], p, f, sal] for p, (f, sal) in (contratos or {}).items() if p in cont],
+                'bandeiras': [[cont[p]['nreg'], p, off, mask, on] for p, off, mask, on in (bandeiras or []) if p in cont]}
         self.state.setdefault('vivo_fila', []).append(lote)
         self.vivo_conferir()
         return True
@@ -2264,6 +2277,56 @@ class App:
         if feitos or vit:
             log('mundo ao vivo:', len(feitos), 'transferências,', len(vit), 'na vitrine')
 
+    def _opiniao_proposta(self, pid):
+        """4.30: o que diretoria, auxiliar e torcida acham de vender esse jogador (propostas que chegam pelo PES)."""
+        el = sorted(self.elenco or [], key=lambda j: -(j.get('cgj') or 0))
+        j = next((x for x in el if x['id'] == pid), None)
+        if not j:
+            return None
+        rank = el.index(j) + 1
+        idade = j.get('idade') or 25
+        try:
+            idolo = vestiario.idolo(self.state) or ''
+        except Exception:
+            idolo = ''
+        orc = ((self.state or {}).get('dinheiro') or {}).get('orc_transf') or 0
+        aux = ('É titular e peça-chave: só venderia por muito dinheiro.' if rank <= 5 else
+               'Está no grupo, mas dá para repor.' if rank <= 14 else 'Joga pouco: a venda não atrapalha o time.')
+        dire = ('Boa hora de vender: está com idade alta e o valor só cai.' if idade >= 30 and rank > 5 else
+                'O caixa está apertado: a diretoria gostaria de vender.' if orc < 2_000_000 else
+                'Jovem e valorizando: a diretoria prefere segurar.' if idade <= 23 else 'A diretoria deixa com você.')
+        tor = ('A torcida vai protestar: é o ídolo do time.' if idolo and idolo == j['nome'] else
+               'A torcida vai reclamar de perder um titular.' if rank <= 8 else 'A torcida mal vai sentir.')
+        return {'auxiliar': aux, 'diretoria': dire, 'torcida': tor}
+
+    def lista_venda_sincronizar(self):
+        """4.30: quem você libera para negociação no app entra na LISTA DE TRANSFERÊNCIAS do próprio PES (jogo
+        aberto, id+0x11A bit 1); os clubes do jogo passam a fazer propostas. Tirou da lista no app, sai no jogo.
+        Vale enquanto o jogo está aberto; salvando no PES, fica no save."""
+        st, car = self.state, self.career
+        T = getattr(self, 'todos_jogo', None)
+        if not st or not car or not T or not CFG.get('lista_venda_no_jogo', True):
+            return
+        e = self.vivo_estado()
+        if not e.get('pronto') or not e.get('bandeiras'):
+            return
+        meus = {j['id'] for j in self.elenco or []}
+        quer = set((st.get('mercado') or {}).get('listados') or []) & meus
+        enviado = {int(k): v for k, v in (st.get('lista_venda_enviado') or {}).items()}
+        mud = []
+        for pid in meus:
+            no_jogo = bool((T.get(pid) or {}).get('transferencia'))
+            alvo = pid in quer
+            if no_jogo != alvo and enviado.get(pid) != alvo:
+                mud.append((pid, 0x11A, 0x02, alvo))
+        if not mud:
+            return
+        nomes = {j['id']: j['nome'] for j in self.elenco or []}
+        if self.vivo_lote(bytes(car.sf.data), bandeiras=mud,
+                          motivo='lista de transferências: ' + ', '.join(('+' if on else '-') + nomes.get(p, str(p)) for p, _o, _m, on in mud)):
+            st['lista_venda_enviado'] = {**{str(k): v for k, v in enviado.items()}, **{str(p): on for p, _o, _m, on in mud}}
+            log('lista de transferências no jogo:', mud)
+
     def todos_jogo_atualizar(self, e, pasta):
         """4.21: tabela de TODOS os jogadores do Master League lida da memória (valor de mercado, clube atual,
         contrato, salário, lesão e listas). Pede uma leitura por save novo (ou a cada 15 min) e recarrega o arquivo."""
@@ -2291,6 +2354,7 @@ class App:
             log('todos os jogadores lidos do jogo aberto:', len(T['jogadores']))
             try:
                 self.mundo_vivo_processar(antes_t)
+                self.lista_venda_sincronizar()
             except Exception:
                 log(traceback.format_exc())
 
@@ -2457,6 +2521,108 @@ class App:
             self.status['aviso'] = f'Renovação gravada no save: {txt}. Vale ao carregar a carreira no PES.'
         log('renovação gravada:', txt)
 
+    # ----- 4.30: contrato mexido pelo técnico -----
+    def ajustar_salario(self, pid, pct):
+        """Punição (-10%) ou aumento por desempenho (+10%): vai para o contrato do save e do jogo aberto."""
+        car, st = self.career, self.state
+        if not car or not st:
+            raise ValueError('Carregue a carreira primeiro.')
+        if pct not in (-10, 10):
+            raise ValueError('Ajuste inválido.')
+        j = next((x for x in self.elenco or [] if x['id'] == pid), None)
+        if not j:
+            raise ValueError('Jogador não está no elenco.')
+        g = gestao_elenco._g(st)
+        hist = g.setdefault('salarios', [])
+        ult = next((h for h in reversed(hist) if h['id'] == pid), None)
+        if ult and (sim.s2d(st['data']) - sim.s2d(ult['data'])).days < 30:
+            raise ValueError(f"O salário de {j['nome']} já mudou há menos de 30 dias.")
+        d0 = bytes(car.sf.data)
+        c = savedata.contratos_clube(d0, [x['id'] for x in self.elenco or []]).get(pid)
+        if not c:
+            raise ValueError('Não achei o contrato dele no save.')
+        novo = int(round(c['salario'] * (1 + pct / 100) / 1000) * 1000)
+        desf = savedata.preparar_contrato(car.sf.data, pid, c['fim'], novo, car.team_id, c['nreg'])
+        try:
+            car.write(os.path.join(DATA, 'backups_save'), log, f"salário de {j['nome']} {pct:+d}%")
+        except Exception as e:
+            for o, b_ in reversed(desf):
+                car.sf.data[o:o + len(b_)] = b_
+            raise ValueError(f'Não consegui gravar ({e}).')
+        self.save_mtime = car.mtime
+        ds = st['data']
+        if pct < 0:
+            gestao.moral_ajuste(st, j['nome'], -2, ds, 'salário reduzido como punição', 30)
+            vestiario.mexer(st, -1, f"punição salarial a {j['nome']}", ds)
+        else:
+            gestao.moral_ajuste(st, j['nome'], 1, ds, 'aumento por desempenho', 30)
+        hist.append({'id': pid, 'nome': j['nome'], 'pct': pct, 'de': c['salario'], 'para': novo, 'data': ds})
+        g['salarios'] = hist[-40:]
+        self.vivo_lote(d0, contratos={pid: (c['fim'], novo // savedata.UNIT)}, motivo=f"salário de {j['nome']} {pct:+d}%")
+        self.sincronizar_jogo()
+        return {'nome': j['nome'], 'de': c['salario'], 'para': novo}
+
+    def rescindir(self, pid):
+        """EXPERIMENTAL (espaço de teste até confirmar, tipo 'rescisao'): o contrato termina amanhã no save; o clube
+        paga metade dos salários que faltavam."""
+        self.gravacao_liberada('rescisao')
+        car, st = self.career, self.state
+        j = next((x for x in self.elenco or [] if x['id'] == pid), None)
+        if not car or not st or not j:
+            raise ValueError('Jogador não está no elenco.')
+        d0 = bytes(car.sf.data)
+        c = savedata.contratos_clube(d0, [x['id'] for x in self.elenco or []]).get(pid)
+        if not c:
+            raise ValueError('Não achei o contrato dele no save.')
+        hoje = sim.s2d(st['data'])
+        amanha = hoje + dt.timedelta(days=1)
+        anos = max(0, (sim.s2d(c['fim']) - hoje).days / 365)
+        multa = int(round(c['salario'] * anos * 0.5, -4))
+        desf = savedata.preparar_contrato(car.sf.data, pid, sim.d2s(amanha), None, car.team_id, c['nreg'])
+        try:
+            car.write(os.path.join(DATA, 'backups_save'), log, f"rescisão de {j['nome']}")
+        except Exception as e:
+            for o, b_ in reversed(desf):
+                car.sf.data[o:o + len(b_)] = b_
+            raise ValueError(f'Não consegui gravar ({e}).')
+        self.save_mtime = car.mtime
+        if multa:
+            st.setdefault('debitos', []).append({'data': st['data'], 'valor': multa, 'status': 'pendente',
+                                                 'motivo': f"rescisão de {j['nome']}", 'origem': 'rescisao'})
+            self.aplicar_creditos()
+        self.vivo_lote(d0, contratos={pid: (sim.d2s(amanha), c['salario'] // savedata.UNIT)}, motivo=f"rescisão de {j['nome']}")
+        st.setdefault('rescisoes', []).append({'id': pid, 'nome': j['nome'], 'data': st['data'], 'multa': multa})
+        return {'nome': j['nome'], 'multa': multa}
+
+    def capitao_sugestao(self):
+        """Hierarquia: capitão fora dos titulares ou com moral baixa (seta ↓/↘) → o titular mais experiente e
+        confiante assume. Grava pelo mesmo caminho do capitão/batedores (tipo bola_parada)."""
+        esc = self.escalacao
+        if not esc or not esc.get('bola'):
+            return None
+        vagas, ordem = esc['vagas'], esc['ordem']
+        tit_vagas = list(ordem[:escalacao.N_TIT])
+        el = {j['id']: j for j in self.elenco or []}
+        cv = esc['bola'].get('capitao')
+        cap_id = vagas[cv] if cv is not None and cv < len(vagas) else None
+        cj = el.get(cap_id)
+        tit_ids = {vagas[v] for v in tit_vagas if v is not None and v < len(vagas) and vagas[v]}
+        moral = lambda j: j.get('moral') if j.get('moral') is not None else 2
+        if cj and cap_id in tit_ids and moral(cj) >= 2:
+            return None
+        cands = [(v, el[vagas[v]]) for v in tit_vagas if v is not None and v < len(vagas) and vagas[v] in el]
+        if not cands:
+            return None
+        nota = lambda j: (j.get('idade') or 25) * 1.5 + (j.get('cgj') or 70) + moral(j) * 4
+        v_novo, novo = max(cands, key=lambda c: nota(c[1]))
+        if novo['id'] == cap_id:
+            return None
+        motivo = ('o plano está sem capitão' if not cj else 'não está entre os titulares' if cap_id not in tit_ids
+                  else 'está com a moral baixa')
+        return {'atual': (cj or {}).get('nome'), 'novo_id': novo['id'], 'novo': novo['nome'], 'vaga': v_novo,
+                'motivo': motivo, 'liberado': 'bola_parada' in CFG.get('gravacoes_confirmadas', []) or self.no_slot_teste()
+                or 'bola_parada' in CONFIRMADAS_NO_JOGO}
+
     def transferencias_no_jogo(self):
         """4.29 (EXPERIMENTAL): negócio acertado pelo diretor vira um negócio 'acertado' do próprio jogo no save
         (tabela de negócios). O jogo faz a troca de clube na data, como se você tivesse fechado pelo menu.
@@ -2537,7 +2703,7 @@ class App:
                 pasta, lote['sessao'], lote['conf'], {(n, p): v for n, p, v in lote['setas']},
                 {(n, p): v for n, p, v in lote['dias']}, lote['dinheiro'], lote['orc_antes'], lote.get('trocas'),
                 lote.get('plano'), {(n, p): v for n, p, v in lote.get('energia') or []},
-                {(n, p): (f, sal) for n, p, f, sal in lote.get('contratos') or []})
+                {(n, p): (f, sal) for n, p, f, sal in lote.get('contratos') or []}, lote.get('bandeiras'))
             return
         r = jogovivo.resultado(pasta)
         if r.get('atendido') != lote['pid']:
@@ -2724,7 +2890,7 @@ class App:
                 if limite and sim.s2d(m['data']) < limite:
                     continue
                 props.append({'id': m['id'], 'nome': no_elenco[m['id']], 'data': m['data'], 'clube': m['clube'],
-                              'clube_nome': self._nome_clube(m['clube'])})
+                              'clube_nome': self._nome_clube(m['clube']), 'opiniao': self._opiniao_proposta(m['id'])})
             self.propostas_jogo = props[::-1]
         except Exception:
             self.propostas_jogo = []
@@ -2972,6 +3138,10 @@ class App:
         except Exception:
             log(traceback.format_exc())
         out['premios'] = getattr(self, 'premios', None)
+        try:
+            out['capitao_sugestao'] = self.capitao_sugestao()
+        except Exception:
+            log(traceback.format_exc())
         try:
             out['piloto'] = piloto.view(st)
         except Exception:
@@ -4090,7 +4260,17 @@ class H(BaseHTTPRequestHandler):
                 with LOCK:
                     mu = mundo.Mundo(st, clube, A.tid())
                     if u.path == '/api/comissao/prelecao':
-                        comissao.prelecao(st, (st.get('proximos') or [None])[0], body.get('tom'), st.get('data'))
+                        prox_ = (st.get('proximos') or [None])[0]
+                        comissao.prelecao(st, prox_, body.get('tom'), st.get('data'))
+                        try:
+                            tit_ = [x['nome'] for x in ((A.escalacao_view() or {}).get('titulares') or []) if x.get('nome')]
+                            adv_ = prox_['v'] if prox_['m'] == A.tid() else prox_['m']
+                            ef_ = comissao.prelecao_efeito(st, prox_, body.get('tom'), tit_, A.tid(),
+                                                           adv_ in set(A.rivais_ids()), st.get('data'))
+                            if ef_:
+                                A.sincronizar_jogo()
+                        except Exception:
+                            log(traceback.format_exc())
                     elif u.path == '/api/elenco/renovar':
                         if body.get('indicar'):
                             gestao_elenco.indicar_renovacao(st, int(body['id']), A.elenco or [], hoje)
@@ -4103,6 +4283,14 @@ class H(BaseHTTPRequestHandler):
                         gestao_elenco.emprestar(st, int(body['id']), A.elenco or [], hoje, clube, eng)
                     elif u.path == '/api/elenco/insatisfeito':
                         gestao_elenco.responder_insatisfeito(st, int(body['id']), body.get('acao'), hoje, clube, eng)
+                    elif u.path == '/api/elenco/salario':
+                        r_ = A.ajustar_salario(int(body['id']), int(body.get('pct')))
+                        A.persist()
+                        return self.send(200, {'ok': True, 'salario': r_})
+                    elif u.path == '/api/elenco/rescindir':
+                        r_ = A.rescindir(int(body['id']))
+                        A.persist()
+                        return self.send(200, {'ok': True, 'rescisao': r_})
                     elif u.path == '/api/elenco/conversar':
                         r_ = gestao_elenco.conversar(st, int(body['id']), body.get('tipo'), A.elenco or [], A.estatisticas, hoje, clube)
                         A.persist()
@@ -4479,6 +4667,16 @@ class H(BaseHTTPRequestHandler):
                 if u.path == '/api/rivais':
                     A.state.setdefault('gestao', {})['rivais_manual'] = [int(x) for x in body.get('ids') or []]
                     A.persist(); return self.send(200, {'ok': True})
+                if u.path == '/api/escalacao/capitao':
+                    sg = A.capitao_sugestao()
+                    if not sg:
+                        return self.send(400, {'erro': 'Não há troca de capitão a fazer.'})
+                    A.bola_parada_salvar({'capitao': sg['vaga']})
+                    vestiario.definir_capitao(A.state, sg['novo'], A.state.get('data'))
+                    gestao.moral_ajuste(A.state, sg['novo'], 1, A.state.get('data'), 'ganhou a braçadeira', 21)
+                    if sg.get('atual'):
+                        gestao.moral_ajuste(A.state, sg['atual'], -1, A.state.get('data'), 'perdeu a braçadeira', 21)
+                    A.persist(); return self.send(200, {'ok': True, 'capitao': sg['novo']})
                 if u.path == '/api/escalacao/bola':
                     A.bola_parada_salvar({k: v for k, v in (body.get('valores') or {}).items() if v is not None})
                     cap = (A.escalacao or {}).get('bola', {}).get('capitao')
@@ -4597,7 +4795,7 @@ class H(BaseHTTPRequestHandler):
                     return self.send(200, {'ok': True})
                 if u.path == '/api/sistema/confirmar':
                     tipo = body.get('tipo')
-                    if tipo not in ('bola_parada', 'lesao_jogo', 'transferencia'):
+                    if tipo not in ('bola_parada', 'lesao_jogo', 'transferencia', 'rescisao'):
                         raise ValueError('Tipo de gravação desconhecido.')
                     conf = CFG.setdefault('gravacoes_confirmadas', [])
                     if body.get('ok', True) and tipo not in conf:

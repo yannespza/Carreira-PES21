@@ -1019,3 +1019,22 @@ VERSÃO 4.29.1 · testar transferência sem esperar o diretor
 - No espaço de teste, cada negociação em andamento (Elenco > Mercado) ganha o botão "🧪 Acertar agora": o diretor fecha
   na hora e o app já grava o negócio no save de teste. Assim dá para testar dentro da janela que está aberta (a sua
   carreira está em 24/01/2027 e a janela vai até 31/01).
+
+VERSÃO 4.30.0 · mais efeito dentro do jogo
+- Lista de transferências de verdade: quem você libera para negociação no app entra na lista de transferências do
+  PES (com o jogo aberto), e os clubes do jogo passam a fazer propostas. Tirou da lista no app, sai no jogo.
+  Salvando no PES, fica no save. (Feche e abra o PES: módulo AppCarreiraJogo 0.13.)
+- Preleção com efeito antes do jogo: o tom certo para o momento sobe a seta dos titulares no PES; cobrar um grupo em
+  crise derruba. Vale a primeira escolha de cada jogo.
+- Ambiente da partida: estádio pulsando, clássico em casa lotado e o plano tático certo do dossiê dão força ao seu
+  time dentro do jogo; vestiário rachado tira. Aparece em Jogo > Fadiga.
+- Salário que vale no PES: em Elenco > Gestão > Conversa individual, "Punir: −10%" (moral cai) ou "Aumento por
+  desempenho: +10%", gravado no contrato do jogo. Um ajuste por jogador a cada 30 dias.
+- Rescisão de contrato (EXPERIMENTAL, só no espaço de teste até confirmar): o contrato termina no dia seguinte no
+  save e o clube paga metade dos salários que faltavam.
+- Capitão por hierarquia: se o capitão sai do time titular ou vive moral baixa, o painel Hoje sugere o novo capitão e
+  grava a braçadeira no plano de jogo.
+- Gramado ruim em casa aumenta a chance de lesão muscular (que vai para o PES pelo departamento médico).
+- Propostas que chegam pelo PES mostram a opinião do auxiliar, da diretoria e da torcida.
+- Tribunal: a suspensão já tira o jogador do plano de jogo do PES enquanto durar a pena.
+- Mais enxuto: Ranking e Temporadas agora ficam dentro de Clube > Carreira do técnico; a linha do tempo saiu do topo.

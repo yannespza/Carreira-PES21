@@ -165,10 +165,42 @@ def prelecao(state, proximo, tom, data):
         raise ValueError('Escolha um tom para a preleção.')
     c = _c(state)
     chave = f"{proximo['data']}|{proximo['m']}|{proximo['v']}"
+    velho = next((p for p in c['prelecoes'] if p['chave'] == chave and not p.get('avaliada')), None) or {}
     c['prelecoes'] = [p for p in c['prelecoes'] if p['chave'] != chave or p.get('avaliada')]
-    c['prelecoes'].append({'chave': chave, 'data_jogo': proximo['data'], 'tom': tom, 'escolhida': data,
-                           'm': proximo['m'], 'v': proximo['v']})
+    novo = {'chave': chave, 'data_jogo': proximo['data'], 'tom': tom, 'escolhida': data, 'm': proximo['m'], 'v': proximo['v']}
+    if velho.get('efeito_pre') is not None:       # o efeito antes do jogo vale uma vez só (trocar o tom não repete)
+        novo.update(efeito_pre=velho['efeito_pre'], texto_pre=velho.get('texto_pre'))
+    c['prelecoes'].append(novo)
     c['prelecoes'] = c['prelecoes'][-20:]
+
+
+def prelecao_efeito(state, proximo, tom, titulares, team_id, classico, data):
+    """4.30: a preleção mexe na seta dos titulares ANTES do jogo (vai para o PES pela moral).
+    Tom certo para o momento: +1 nos titulares. Cobrança com o grupo em crise: -1. Só vale uma vez por jogo."""
+    from .gestao import moral_ajuste
+    c = _c(state)
+    chave = f"{proximo['data']}|{proximo['m']}|{proximo['v']}"
+    pr = next((p for p in c['prelecoes'] if p['chave'] == chave and not p.get('avaliada')), None)
+    if not pr or pr.get('efeito_pre') is not None or any(p['chave'] == chave and p.get('efeito_pre') is not None
+                                                           for p in c['prelecoes']):
+        return None
+    ult = [p for p in state.get('partidas', []) if isinstance(p, dict) and p.get('res')][-3:]
+    derrotas = sum(1 for p in ult if p['res'] == 'D')
+    clima = ((state.get('gestao') or {}).get('vestiario') or {}).get('clima', 65)
+    if tom == 'motivar':
+        bom = classico or derrotas >= 1
+    elif tom == 'cobrar':
+        bom = derrotas >= 1 and clima >= 45
+    else:
+        bom = clima < 45 or derrotas >= 2
+    efeito = 1 if bom else (-1 if tom == 'cobrar' and clima < 35 else 0)
+    pr['efeito_pre'] = efeito
+    if efeito:
+        for n in titulares:
+            moral_ajuste(state, n, efeito, data, f"preleção ({TONS[tom].lower()})", 4)
+    pr['texto_pre'] = ('O grupo comprou a ideia: titulares mais confiantes para o jogo.' if efeito > 0 else
+                       'A cobrança pesou num grupo já abalado.' if efeito < 0 else 'O grupo ouviu, sem grande efeito.')
+    return efeito
 
 
 def avaliar_prelecoes(state, partidas_clube, team_id, clube, engine=None):

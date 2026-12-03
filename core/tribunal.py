@@ -5,7 +5,8 @@
 - Defesa do clube (grátis): pena total de 2 a 4 jogos. Banca de advogados (custa do orçamento): absolvição,
   1 jogo ou no máximo 2.
 - A pena vira um afastamento do app (mesmo mecanismo do departamento médico): o jogador fica bloqueado na
-  escalação do app até depois do último jogo da pena. Dentro do PES ele continua escalável.
+  escalação do app até depois do último jogo da pena, e o app tira ele do plano de jogo do PES (save e jogo aberto)
+  a cada leitura enquanto durar a pena (`escalacao_processar` com afastados novos).
 - Cartões só existem nas partidas jogadas por você (nas simuladas o jogo não grava cartões).
 """
 import datetime as dt

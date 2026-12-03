@@ -220,3 +220,27 @@ def view(state):
     return {'revendas': [{'id': int(k), **v} for k, v in m['revendas'].items()][-20:],
             'recebidos': m['recebidos'][-12:][::-1], 'formados': len(m['formados']),
             'classico_semana': m.get('classico_semana')}
+
+
+# ---------------------------------------------------------------- 4.30: ambiente da partida (força no PES)
+def forca_nossa(state, proximo, meu_tid, rivais_ids, sugestao_dossie=()):
+    """Ajuste no 'impulso' do nosso time na partida (mesmo lugar do Dynamic_Difficulty), de -1 a +2:
+    estádio pulsando em casa, clássico em casa lotado, vestiário rachado e o plano tático certo do dossiê."""
+    if not proximo:
+        return 0, []
+    casa = int(proximo['m']) == int(meu_tid)
+    adv = proximo['v'] if casa else proximo['m']
+    tor = (state.get('mundo') or {}).get('torcida', 60)
+    clima = ((state.get('gestao') or {}).get('vestiario') or {}).get('clima', 65)
+    f, mot = 0, []
+    if casa and tor >= 85:
+        f += 1; mot.append(f'estádio pulsando (torcida {tor}/100)')
+    elif casa and adv in set(rivais_ids or ()) and tor >= 60:
+        f += 1; mot.append('clássico em casa com o estádio cheio')
+    if clima < 30:
+        f -= 1; mot.append(f'vestiário rachado (clima {clima}/100)')
+    esc = next((c for c in ((state.get('dossie') or {}).get('cartas_escolhidas') or [])
+                if c.get('data') == proximo.get('data') and not c.get('resultado')), None)
+    if esc and esc.get('carta') in set(sugestao_dossie or ()):
+        f += 1; mot.append('plano tático certo para esse adversário')
+    return max(-1, min(2, f)), mot

@@ -150,22 +150,24 @@ def rolar_lesoes(st, partidas, team_id, hoje):
             continue
         lado = p['escalacao_mandante'] if p['mandante'] == team_id else p['escalacao_visitante']
         jogou = {x['id']: x['min'] for x in lado}
-        fator = snap.get('_fator_alt', 1.0)
+        fator = snap.get('_fator_alt', 1.0) * snap.get('_fator_gram', 1.0)
+        gram = snap.get('_fator_gram', 1.0) > 1
         n_les = 0
         for pid_s, info in sorted(snap.items(), key=lambda kv: -(kv[1].get('seq', 0) if isinstance(kv[1], dict) else 0)):
             if n_les >= MAX_LESOES_JOGO:
                 break
-            if pid_s.startswith('_') or info['nivel'] != 'vermelho':
+            if pid_s.startswith('_') or info['nivel'] not in (('vermelho', 'amarelo') if gram else ('vermelho',)):
                 continue
             pid = int(pid_s)
             if not jogou.get(pid):
                 continue
-            pr = prob_lesao(info, fator)
+            pr = prob_lesao(info, fator) * (0.5 if info['nivel'] == 'amarelo' else 1)
             r = random.Random(f'lesao|{data}|{pid}')
             if r.random() < pr:
                 dias = r.randint(7, 21)
                 volta = _d(data) + dt.timedelta(days=dias + 1)
-                tipo = r.choice(['estiramento muscular', 'contratura na coxa', 'lesão na panturrilha'])
+                tipo = r.choice(['estiramento muscular', 'contratura na coxa', 'lesão na panturrilha'] +
+                                (['torção no gramado irregular'] if gram else []))
                 ev = {'id': f'fad{data}{pid}', 'data': data, 'jogador_id': pid, 'jogador': info['nome'],
                       'tipo': 'lesao', 'titulo': 'Lesão muscular (desgaste)',
                       'texto': f"{info['nome']} sofreu {tipo} depois de jogar no limite físico. Volta prevista: "

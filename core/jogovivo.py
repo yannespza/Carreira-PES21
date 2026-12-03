@@ -22,7 +22,7 @@ LUA = r'''-- AppCarreiraJogo.lua (App de Carreira PES 21): leva ao jogo ABERTO o
 -- quando o jogo lê o orçamento (menu de Negociações, uma vez por sessão).
 -- Jogadores: registro de 0x17C B na memória (Cheat Table do xAranaktu); acha pelo par "nº de registro + id";
 -- seta em id+0x117 (bits 0-2), dias de lesão em id+0x118.
-local m = { version = "0.12" }
+local m = { version = "0.13" }
 local HOOK = "\x8B\x87\xF4\xCB\x6E\x01\x89\x45\xC4\x48\x8D\x55\xC4\x48\x8D\x4D\xD0"
 local TAM = __TAM__
 local ORC, ORC2 = 0x16ECBF4, 0x16ECC04
@@ -289,6 +289,11 @@ local function aplicar(b, txt)
         elseif t == "k" then table.insert(contratos, {j = j, fim = tonumber(a), sal = tonumber(c)})
         else table.insert(dias, {j = j, v = tonumber(a)}) end
     end
+    -- 0.13: bandeiras do jogador (ex.: lista de transferências em id+0x11A bit 1): "v nreg id deslocamento máscara 0/1"
+    local bandeiras = {}
+    for nreg, pid, off, mask, on in txt:gmatch("\nv (%d+) (%d+) (%d+) (%d+) (%d)") do
+        table.insert(bandeiras, {j = jogador(nreg, pid), off = tonumber(off), mask = tonumber(mask), on = on == "1"})
+    end
     achar(b, todos)
     -- confere se é a mesma carreira do save (o jogo pode estar com outra carregada)
     local bate, tot = 0, 0
@@ -342,6 +347,14 @@ local function aplicar(b, txt)
             memory.write(k.j.addr + 0x108, memory.pack("u16", ano) .. string.char(mes, dia))
             if k.sal and k.sal > 0 then memory.write(k.j.addr + 0x12C, memory.pack("u32", k.sal)) end
             table.insert(saida, "contrato " .. k.j.pid .. " " .. k.fim .. " " .. (k.sal or 0))
+        end
+    end
+    for _, f in ipairs(bandeiras) do
+        if f.j.addr and f.off < 0x17C then
+            local a = memory.read(f.j.addr + f.off, 1):byte()
+            local v = f.on and bit.bor(a, f.mask) or bit.band(a, bit.bnot(f.mask) % 256)
+            memory.write(f.j.addr + f.off, string.char(v))
+            table.insert(saida, "bandeira " .. f.j.pid .. " " .. a .. " " .. v)
         end
     end
     for antes, depois in txt:gmatch("\nb (%x+) (%x+)") do
@@ -656,12 +669,13 @@ def estado(pasta_jogo):
     out['formacao'] = v >= (0, 8)
     out['energia'] = v >= (0, 10)
     out['todos'] = v >= (0, 11)
+    out['bandeiras'] = v >= (0, 13)
     out['pronto'] = out['aberto'] and bool(out.get('base'))
     return out
 
 
 def pedir_aplicar(pasta_jogo, sessao, conferir, setas=None, dias=None, dinheiro=0, orc_antes=None, trocas=None, plano=None,
-                  energia=None, contratos=None):
+                  energia=None, contratos=None, bandeiras=None):
     plano = dict(plano or {})
     """Pede ao módulo para mexer na memória do jogo aberto.
     conferir: [(nreg, id, seta, dias)] do save ANTES da mudança (o módulo confere se é a mesma carreira).
@@ -678,6 +692,7 @@ def pedir_aplicar(pasta_jogo, sessao, conferir, setas=None, dias=None, dinheiro=
     ln += [f'd {n} {i} {max(0, min(255, int(v)))}' for (n, i), v in (dias or {}).items()]
     ln += [f'n {n} {i} {max(0, min(100, int(v)))}' for (n, i), v in (energia or {}).items()]
     ln += [f'k {n} {i} {fim.replace("-", "")} {int(sal)}' for (n, i), (fim, sal) in (contratos or {}).items()]
+    ln += [f'v {n} {i} {int(off)} {int(mask)} {1 if on else 0}' for n, i, off, mask, on in (bandeiras or [])]
     ln += [f'b {a} {d}' for a, d in (trocas or [])]     # trechos em hexadecimal: acha o antes e grava o depois
     if plano.get('ancora'):   # plano de jogo vivo: âncora (escalação antiga) + trechos relativos a ela
         ln.append(f"e {plano['ancora']}")

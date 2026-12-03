@@ -723,7 +723,7 @@ nav#nav a.on:before{background:var(--lime) !important;box-shadow:0 0 10px var(--
   <div class="club"><img class="topesc" src="/escudo.png" onerror="this.remove()"><div><b id="clubName">—</b><small id="clubSub">Clube comandado</small></div></div>
   <div class="right"><span><i class="dot" id="gDot"></i><span id="gTxt">Jogo fechado</span></span><span class="chip2"><small>TRANSFERÊNCIAS</small><b id="cxChip">—</b></span><span class="chip" id="dateChip">--/--/----</span><button class="ghost" title="Fechar o app (para de ler o save)" onclick="sair()" style="padding:6px 9px">⏻</button><button class="ghost" id="somBtn" title="Aviso sonoro de mensagens" onclick="toggleSom()" style="padding:6px 9px">🔔</button></div>
 </div>
-<div class="tl" id="timeline"><small>LINHA DO TEMPO</small></div>
+<div class="tl" id="timeline" style="display:none"><small>LINHA DO TEMPO</small></div>
 
 <div id="setup" class="hidden" style="position:fixed;inset:0;z-index:200;background:rgba(10,12,16,.92);overflow:auto;padding:40px 16px"><div class="box" style="max-width:760px;margin:0 auto" id="setupBox"></div></div>
 <main>
@@ -733,14 +733,14 @@ nav#nav a.on:before{background:var(--lime) !important;box-shadow:0 0 10px var(--
   <!-- CLUBE -->
   <section id="t-clube">
     <div class="crumb">Início / Clube / <b>Central do técnico</b></div>
-    <div class="tabs2" data-grp="c"><a data-sub="geral" class="on">Central</a><a data-sub="tab">Classificação</a><a data-sub="dir">Diretoria</a><a data-sub="est">Estrutura e marca</a><a data-sub="riv">Clássicos</a><a data-sub="rank">Ranking</a><a data-sub="temp">Temporadas</a><a data-sub="tec">Carreira do técnico</a></div>
+    <div class="tabs2" data-grp="c"><a data-sub="geral" class="on">Central</a><a data-sub="tab">Classificação</a><a data-sub="dir">Diretoria</a><a data-sub="est">Estrutura e marca</a><a data-sub="riv">Clássicos</a><a data-sub="rank" style="display:none">Ranking</a><a data-sub="temp" style="display:none">Temporadas</a><a data-sub="tec">Carreira do técnico</a></div>
     <div id="c-tab" class="hidden"><div class="box"><h3>Classificação <small id="tabInfo"></small></h3><div id="tabela"></div></div></div>
     <div id="c-dir" class="hidden"><div id="conselhoBox"></div><div id="dirBox"></div></div>
     <div id="c-est" class="hidden"><div id="estBox"></div></div>
     <div id="c-riv" class="hidden"><div id="rivBox"></div></div>
-    <div id="c-rank" class="hidden"><div id="rankBox"></div></div>
-    <div id="c-temp" class="hidden"><div id="tempBox"></div></div>
-    <div id="c-tec" class="hidden"><div id="tecBox"></div></div>
+    <div id="c-rank" class="hidden"></div>
+    <div id="c-temp" class="hidden"></div>
+    <div id="c-tec" class="hidden"><div id="tecBox"></div><div id="rankBox" style="margin-top:14px"></div><div id="tempBox" style="margin-top:14px"></div></div>
     <div id="c-geral">
     <div id="painel"></div>
     <div class="hero">
@@ -1338,8 +1338,17 @@ function hojeItens(){const I=[];const nm=(S.mensagens||[]).filter(m=>!m.lida).le
   if((S.kits_pendentes||[]).length)I.push(['👕','Mudanças nos uniformes esperando aprovação',"go('kits')"]);
   const mk=((S.marketing||{}).sugestoes||[]).length;if(mk)I.push(['📣',`O marketing sugere ${mk} campanha${mk>1?'s':''}`,"go('kits')"]);
   const D=(S.carreira||{}).diretoria||{};if(D.sondagem)I.push(['🏛️',`O ${D.sondagem.nome} quer contratar você`,"go('clube');abrirSub('c','dir')"]);
+  const CS=S.capitao_sugestao;if(CS&&CS.liberado)I.push(['🎖️',`Braçadeira: ${CS.novo} no lugar de ${CS.atual||'ninguém'} (${CS.atual||'o capitão'} ${CS.motivo})`,"trocarCapitao()"]);
   if(nm)I.push(['✉️',`${nm} mensage${nm>1?'ns':'m'} sem ler`,"go('msgs')"]);
   return I}
+async function trocarCapitao(){const C=S.capitao_sugestao;if(!C||!confirm(`Dar a braçadeira a ${C.novo}? Vai para o plano de jogo do PES.`))return;
+  try{await api('/api/escalacao/capitao',{});toast(`${C.novo} é o novo capitão.`);load()}catch(x){}}
+async function mudarSalario(pct){const id=+$('cvJog').value;const n=($('cvJog').selectedOptions[0]||{}).textContent||'';
+  if(!confirm(pct<0?`Reduzir em 10% o salário de ${n} como punição? Ele fica chateado (moral cai) e vale no contrato do PES.`:`Dar 10% de aumento a ${n} pelo desempenho? A folha sobe e vale no contrato do PES.`))return;
+  try{const r=await api('/api/elenco/salario',{id,pct});toast(`${r.salario.nome}: salário de ${eurM(r.salario.de)} para ${eurM(r.salario.para)} por ano.`);load()}catch(x){}}
+async function rescindirJog(){const id=+$('cvJog').value;const n=($('cvJog').selectedOptions[0]||{}).textContent||'';
+  if(!confirm(`Rescindir o contrato de ${n}? O contrato termina amanhã no save e o clube paga metade dos salários que faltavam. (Experimental: só no espaço de teste até confirmar.)`))return;
+  try{const r=await api('/api/elenco/rescindir',{id});toast(`Contrato de ${r.rescisao.nome} rescindido${r.rescisao.multa?' · custo '+eurM(r.rescisao.multa):''}.`);load()}catch(x){}}
 function rPainel(){const el=$('painel');if(!el)return;const d=S.dinheiro||{};if($('cxChip'))$('cxChip').textContent=eurM(d.orc_transf);
   const meu=S.time?S.time.id:null,L=((S.tabela||{}).linhas)||[],lin=id=>L.find(l=>l.id==id);
   const P=S.proximos||[],j=P[0];let h='';
@@ -2014,7 +2023,8 @@ function rComissao(){const box=$('comBox');if(!box)return;const C=S.comissao;
     ${D.em_alta.length?`<p style="font-size:13px;margin:4px 0">🔥 Voando: ${D.em_alta.map(x=>esc(x.nome)).join(' · ')}</p>`:''}
     ${D.cansados.length?`<p style="font-size:13px;margin:4px 0">🥵 Cansados: ${D.cansados.map(x=>`${esc(x.nome)} (${x.energia}%)`).join(' · ')}</p>`:''}`}}
   if(P){const pr=C.prelecao;h+=`<h4 class="mk-pos" style="margin-top:18px">PRELEÇÃO PARA ESSE JOGO</h4><div class="tom">${Object.entries(C.tons).map(([k,v])=>`<button class="${pr&&pr.tom==k?'lime on':'ghost'}" onclick="postar('/api/comissao/prelecao',{tom:'${k}'},'Preleção definida.')">${esc(v)}</button>`).join('')}</div>
-    <p style="font-size:12px;color:var(--mut)">Depois do jogo o auxiliar avalia se o tom funcionou. Mexe na moral e no clima do grupo.</p>`}
+    ${pr&&pr.texto_pre?`<p style="font-size:13px;margin:6px 0">${pr.efeito_pre>0?'📈':pr.efeito_pre<0?'📉':'➖'} ${esc(pr.texto_pre)}${pr.efeito_pre?' (seta dos titulares no PES)':''}</p>`:''}
+    <p style="font-size:12px;color:var(--mut)">O tom certo para o momento sobe a seta dos titulares no PES antes do jogo (vale a primeira escolha). Depois do jogo o auxiliar avalia se funcionou.</p>`}
   h+=`</div>`;
   const R=C.relatorios||[];
   h+=`<div class="box" style="margin-top:14px"><h3>Relatórios pós-jogo <small>destaques, quedas de rendimento e sugestões</small></h3>${R.length?R.map(r=>`<div class="ev"><div class="ic">${r.resultado=='vitória'?'✅':r.resultado=='empate'?'➖':'❌'}</div><div style="flex:1"><b>${esc(r.placar)} contra o ${esc(r.adv)}</b><small>${dt(r.data)}</small>
@@ -2050,6 +2060,7 @@ function rGestao(){const box=$('gesBox');if(!box)return;const G=S.gestao_elenco;
   h+=`<div class="box" style="margin-top:14px"><h3>Conversa individual <small>o efeito depende da fase do jogador</small></h3>
     <div class="fx"><select id="cvJog" style="min-width:220px">${(S.elenco||[]).filter(p=>!p.nome.startsWith('Jogador ')).map(p=>`<option value="${p.id}" ${pode[p.id]===false?'disabled':''}>${esc(p.nome)}${pode[p.id]===false?' (conversou há pouco)':''}</option>`).join('')}</select>
     <button class="ghost" onclick="cvFalar('elogiar')">Elogiar</button><button class="ghost" onclick="cvFalar('cobrar')">Cobrar</button><button class="ghost" onclick="cvFalar('acalmar')">Acalmar</button></div>
+    <div class="fx" style="margin-top:8px"><span style="font-size:12px;color:var(--mut)">Contrato (vale no PES):</span><button class="ghost" onclick="mudarSalario(-10)">Punir: −10% no salário</button><button class="ghost" onclick="mudarSalario(10)">Aumento por desempenho: +10%</button><button class="ghost" onclick="rescindirJog()">Rescindir contrato 🧪</button></div>
     ${(G.conversas||[]).map(c=>`<div class="ev"><div class="ic">${c.efeito>0?'🙂':c.efeito<0?'😤':'😐'}</div><div><b>${esc(c.nome)}</b> · ${esc(c.tipo)}<small>${esc(c.texto)} · ${dt(c.data)}</small></div></div>`).join('')}</div>`;
   const E=G.emprestimos||[],SE=G.sugestoes_emprestimo||[];
   h+=`<div class="box" style="margin-top:14px"><h3>Empréstimos <small>jovens que precisam de minutos</small></h3>${SE.length?SE.map(j=>`<div class="mk-c"><div class="cg">${j.cgj||'—'}<small>CGJ</small></div><div><b>${esc(j.nome)}</b> <span class="pill">${esc(j.pos||'')}</span><div class="meta">${j.idade} anos · ${esc(j.motivo)}</div></div><div class="acts"><button class="lime" onclick="postar('/api/elenco/emprestar',{id:${j.id}},'A diretoria vai procurar um clube.')">Emprestar</button></div></div>`).join(''):'<div class="empty">O auxiliar não vê ninguém precisando sair para jogar.</div>'}
@@ -2089,7 +2100,7 @@ function rElenco(){for(const f of [rMercado,rComissao,rGestao]){try{f()}catch(x)
     const card=(t,cls,selo)=>`<div class="kcard ${cls}"><span class="selo">${selo}</span><b>${esc(t.nome)}</b><small>${dt(t.data)}${t.clube_nome?(t.tipo=='chegada'?' · do ':' · para o ')+esc(t.clube_nome):''}${vtx(t)}</small></div>`;
     const NG=G.negocios||[];
     const PJ=G.propostas_jogo||[];
-    const pjCard=x=>`<div class="kcard out"><span class="selo">PROPOSTA RECEBIDA · ${dt(x.data)}</span><b>${esc(x.nome)}</b><small>${esc(x.clube_nome||'Outro clube')} quer negociar · responda nas mensagens do jogo</small></div>`;
+    const pjCard=x=>`<div class="kcard out"><span class="selo">PROPOSTA RECEBIDA · ${dt(x.data)}</span><b>${esc(x.nome)}</b><small>${esc(x.clube_nome||'Outro clube')} quer negociar · responda nas mensagens do jogo</small>${x.opiniao?`<small style="display:block;margin-top:4px">🧑‍💼 ${esc(x.opiniao.auxiliar)}<br>🏛️ ${esc(x.opiniao.diretoria)}<br>📣 ${esc(x.opiniao.torcida)}</small>`:''}</div>`;
     $('kNeg').innerHTML=(NG.length||PJ.length)?PJ.map(pjCard).join('')+NG.map(n=>{const compra=n.compra;return `<div class="kcard ${compra?'in':'out'}"><span class="selo">${n.etapa=='acertado'?(compra?'ACERTADO · CHEGA':'ACERTADO · SAI')+(n.data?' EM '+dt(n.data):' NA JANELA'):(compra?'PROPOSTA DE COMPRA':'PROPOSTA DE VENDA')}</span><b>${esc(n.nome||'')}</b><small>${compra?'do ':'para o '}${esc(n.clube_nome||'')} · ${eurM(n.valor)}</small></div>`}).join(''):'<div class="empty" style="font-size:12px">Nenhum negócio em andamento no save.</div>';
     const ins=tr.filter(t=>t.tipo=='chegada'),outs=tr.filter(t=>t.tipo=='saida');
     $('kIn').innerHTML=ins.length?ins.map(t=>card(t,'in','CONTRATADO')).join(''):'<div class="empty" style="font-size:12px">Nenhuma chegada ainda.</div>';
@@ -2167,7 +2178,7 @@ JOGO_R.fad=()=>{const M=S.matchday||{},R=M.riscos||[],F=M.forca||{};
   return `<div class="box"><h3>Fadiga e risco muscular <small>sequência de jogos, minutos, clima, viagem e altitude</small></h3>
    <div class="cards"><div class="card"><b style="color:#ff5b5b">${cont('vermelho')}</b><span>no limite (vermelho)</span></div><div class="card"><b style="color:#f5c542">${cont('amarelo')}</b><span>atenção (amarelo)</span></div><div class="card"><b style="color:#3ddc84">${cont('verde')}</b><span>normais</span></div>
    <div class="card"><b>${M.carga_prox?M.carga_prox.pontos:0}</b><span>carga do próximo jogo${M.carga_prox&&M.carga_prox.motivos.length?'<br><small>'+esc(M.carga_prox.motivos.join(', '))+'</small>':''}</span></div></div>
-   <p style="font-size:13px">No jogo: ${F.valor?`o adversário entra com <b>+${F.valor}</b> de força (${esc(F.motivos.join(', '))}).`:'sem força extra para o adversário.'}
+   <p style="font-size:13px">No jogo: ${F.valor?`o adversário entra com <b>+${F.valor}</b> de força (${esc(F.motivos.join(', '))}).`:'sem força extra para o adversário.'}${F.nossa?` Nosso time entra com <b>${F.nossa>0?'+':''}${F.nossa}</b> (${esc((F.motivos_nossa||[]).join(', '))}).`:''}
    <label style="margin-left:10px"><input type="checkbox" id="forcaOn" ${F.ligado?'checked':''} onchange="api('/api/fadiga/forca',{ligado:this.checked}).then(load)"> aplicar dentro do jogo</label></p>
    <table class="tb"><tr><th style="text-align:left">Jogador</th><th>Risco</th><th>Jogos seguidos</th><th>Min. em 14 dias</th><th>Carga</th><th>Se jogar</th></tr>
    ${R.map(r=>`<tr><td style="text-align:left">${ftMini(r.id)}<small style="color:var(--mut)">${esc(r.pos)}</small> ${esc(r.nome)}</td><td><span class="nivel" style="background:${NIV[r.nivel][0]}">${NIV[r.nivel][1]}</span></td><td>${r.seq}</td><td>${r.min14}</td><td>${r.carga||''}</td><td>${r.prob?`<b style="color:#ff5b5b">${Math.round(r.prob*100)}% de lesão</b>`:r.nivel=='amarelo'?'limitar a 45 min':''}</td></tr>`).join('')}</table>
