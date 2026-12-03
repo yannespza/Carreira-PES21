@@ -775,3 +775,13 @@ VERSÃO 4.16.0 · primeiro passo para aplicar com o jogo aberto
   para um arquivo, para eu descobrir onde ficam lesão, seta e dinheiro com o jogo rodando. Por enquanto só lê e copia;
   não muda nada no jogo.
 - Para o módulo carregar, o PES precisa ser aberto de novo depois desta versão.
+
+VERSÃO 4.16.1 · nome certo da lesão no jogo
+- Com o seu teste descobri os códigos de diagnóstico do PES: entorse de tornozelo, inflamação muscular, estiramento
+  muscular, lesão no ligamento, fratura, tendão de Aquiles rompido e ligamento rompido.
+- As lesões do app (de jogo e de treino) agora chegam no jogo com o diagnóstico mais parecido: contusão/pancada,
+  pubalgia e dores nas costas = inflamação muscular; coxa, panturrilha e lesão muscular = estiramento muscular;
+  joelho = lesão no ligamento; fratura = fratura; ligamento cruzado = ligamento rompido.
+- Nova lesão grave no app: ruptura do tendão de Aquiles (rara).
+- Quadro "Fora no jogo" mostra o diagnóstico que o jogo usa.
+- As 16 mensagens de teste do Bruno Bertinato ficam só na caixa do espaço de teste (ele não fica lesionado).

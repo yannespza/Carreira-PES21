@@ -1985,6 +1985,8 @@ class App:
                 j.pop('afastado_jogo', None)
                 if j['id'] in af:
                     j['afastado_jogo'] = af[j['id']]
+                    if af[j['id']].get('diagnostico') is not None:
+                        af[j['id']]['diag_nome'] = medico.NOMES_JOGO.get(af[j['id']]['diagnostico'])
             no_elenco = {j['id']: j['nome'] for j in self.elenco}
             limite = (sim.s2d(hoje) - dt.timedelta(days=21)) if hoje else None
             props = []

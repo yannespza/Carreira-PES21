@@ -24,23 +24,30 @@ LESOES_JOGO = [
     ('Lesão no joelho (ligamento)', 'torceu o joelho e saiu de maca', 35, 90, 6),
     ('Fratura', 'sofreu uma fratura num choque', 45, 100, 3),
     ('Ruptura do ligamento cruzado', 'rompeu o ligamento cruzado do joelho', 150, 240, 2),
+    ('Ruptura do tendão de Aquiles', 'sentiu o tendão de Aquiles num arranque e rompeu', 150, 220, 1),
 ]
 CHANCE_JOGO = 0.14
 
-# código do diagnóstico na mensagem do médico do PES (+0x44 da mensagem 0x11). Conferidos com as telas do jogo.
-# Os que faltam saem como entorse de tornozelo (2) até serem descobertos (teste de códigos no espaço de teste).
-CODIGOS_JOGO = {'Entorse de tornozelo': 2}
+# código do diagnóstico na mensagem do médico do PES (+0x44 da mensagem 0x11). Conferidos com as telas do jogo
+# (teste de códigos de 03/12/2026, Bruno Bertinato): 0, 1, 3, 10 e 11 aparecem como "unknown".
+NOMES_JOGO = {2: 'entorse de tornozelo', 4: 'inflamação muscular', 5: 'estiramento muscular',
+              6: 'lesão no ligamento', 7: 'fratura', 8: 'tendão de Aquiles rompido', 9: 'ligamento rompido'}
+# palavras do nome/texto da lesão do app -> código do jogo (a primeira que bater vale)
+_CODIGO_POR_PALAVRA = [
+    ('aquiles', 8), ('cruzado', 9), ('rompeu', 9), ('ruptura', 9), ('fratura', 7),
+    ('joelho', 6), ('ligamento', 6), ('tornozelo', 2), ('entorse', 2), ('torceu', 2),
+    ('estiramento', 5), ('panturrilha', 5), ('muscular', 5), ('coxa', 5),
+    ('pubalgia', 4), ('púbis', 4), ('costas', 4), ('contusão', 4), ('pancada', 4),
+]
 
 
 def codigo_jogo(ev):
-    """Código de diagnóstico do PES para a lesão do app."""
-    t = (ev.get('titulo') or '').replace(' (teste)', '')
-    if t in CODIGOS_JOGO:
-        return CODIGOS_JOGO[t]
-    for k, v in CODIGOS_JOGO.items():
-        if k.lower() in t.lower():
-            return v
-    return 2
+    """Código de diagnóstico do PES para a lesão do app (vale para lesões de jogo e de treino)."""
+    t = f"{ev.get('titulo') or ''} {ev.get('texto') or ''}".lower()
+    for palavra, cod in _CODIGO_POR_PALAVRA:
+        if palavra in t:
+            return cod
+    return 4
 
 
 def gravidade(dias):
