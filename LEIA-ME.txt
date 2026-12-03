@@ -1050,3 +1050,7 @@ VERSÃO 4.31.0 · app Android e tela de celular sem arrastar
   com o PC desligado, mostra um aviso com "Tentar de novo". Fotos e logos podem ser enviados pelo celular.
 - Tela vertical no celular: tudo cabe na largura (cartões em 2 colunas, textos quebram linha, quadros em uma coluna,
   títulos menores). Só tabelas largas (classificação, estatísticas) rolam para o lado dentro do próprio quadro.
+
+VERSÃO 4.31.1 · entrar pelo celular com um código de 6 números
+- Abrindo o endereço do PC no celular (no app Android ou no navegador) aparece uma tela pedindo o código. Ele fica em
+  Sistema > Celular, em destaque, junto com o endereço do PC. Só precisa digitar uma vez em cada celular.

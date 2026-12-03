@@ -3934,8 +3934,10 @@ class H(BaseHTTPRequestHandler):
         q = {k: v[0] for k, v in parse_qs(u.query).items()}
         livres = ('/sw.js', '/offline.html', '/icone-192.png', '/icone-512.png', '/apple-touch-icon.png', '/icone.png', '/favicon.ico')
         if u.path not in livres and not self._permitido(q):
-            return self.send(403, 'Acesso pela rede só com o link do celular (App de Carreira > Sistema > Celular).',
-                             'text/plain; charset=utf-8')
+            if u.path in ('/', '/index.html'):
+                return self.send(403, PAGINA_CODIGO.replace('__ERRO__', 'Código errado. Confira no PC.' if q.get('k') else ''),
+                                 'text/html; charset=utf-8')
+            return self.send(403, {'erro': 'Acesso pela rede só com o código do celular (Sistema > Celular).'})
         try:
             if u.path.startswith('/web/') and u.path.endswith('.js'):
                 p = os.path.join(APP_DIR, 'web', os.path.basename(u.path))
@@ -4160,10 +4162,10 @@ class H(BaseHTTPRequestHandler):
             CFG['celular'] = ativo
             if ativo and not CFG.get('celular_token'):
                 import secrets
-                CFG['celular_token'] = secrets.token_urlsafe(9)
+                CFG['celular_token'] = codigo_celular()
             if body.get('novo_codigo'):
                 import secrets
-                CFG['celular_token'] = secrets.token_urlsafe(9)
+                CFG['celular_token'] = codigo_celular()
             jsave(os.path.join(DATA, 'config.json'), CFG)
             threading.Timer(1.0, reiniciar).start()
             return self.send(200, {'ok': True, 'reiniciando': True})
@@ -4955,6 +4957,25 @@ def atualizar():
     return n
 
 
+def codigo_celular():
+    """Código de 6 números para o celular entrar (fácil de digitar)."""
+    import secrets
+    return f'{secrets.randbelow(10 ** 6):06d}'
+
+
+PAGINA_CODIGO = '''<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>Carreira PES 21</title>
+<style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#050A07;color:#ECF5EE;
+font-family:system-ui,sans-serif;text-align:center;padding:24px;box-sizing:border-box}h1{color:#8CFF2E;font-size:26px;margin:0 0 10px}
+p{color:#8EA394;font-size:15px;line-height:1.4}input{font-size:30px;letter-spacing:8px;text-align:center;width:220px;padding:10px;
+border-radius:12px;border:1px solid #2a3a2e;background:#0B1510;color:#ECF5EE;margin:14px 0}button{background:#8CFF2E;color:#071300;
+border:0;border-radius:12px;padding:14px 28px;font-weight:700;font-size:16px}.e{color:#ff6b6b}</style></head>
+<body><form onsubmit="location.href='/?k='+encodeURIComponent(this.k.value.trim());return false"><h1>Carreira PES 21</h1>
+<p>Digite o código que aparece no PC em<br><b>App de Carreira &gt; Sistema &gt; Celular</b>.</p>
+<input name="k" inputmode="numeric" autocomplete="off" placeholder="000000" autofocus><p class="e">__ERRO__</p>
+<button>Entrar</button><p style="font-size:13px">Só precisa fazer isso uma vez neste celular.</p></form></body></html>'''
+
+
 def ip_da_rede():
     import socket
     try:
@@ -4972,7 +4993,8 @@ def celular_info():
     escutando = bool(srv and srv.server_address[0] == '0.0.0.0')
     ip = ip_da_rede()
     url = f"http://{ip}:{PORT}/?k={CFG.get('celular_token')}" if ip and CFG.get('celular_token') else None
-    return {'ativo': bool(CFG.get('celular')), 'escutando': escutando, 'url': url if escutando else None, 'ip': ip}
+    return {'ativo': bool(CFG.get('celular')), 'escutando': escutando, 'url': url if escutando else None, 'ip': ip,
+            'codigo': CFG.get('celular_token') if escutando else None, 'endereco': f'{ip}:{PORT}' if ip else None}
 
 
 def reiniciar():
@@ -5050,6 +5072,9 @@ def main():
                 return
             log(traceback.format_exc())
 
+    if CFG.get('celular') and len(str(CFG.get('celular_token') or '')) != 6:
+        CFG['celular_token'] = codigo_celular()          # 4.31.1: código curto de 6 números
+        jsave(os.path.join(DATA, 'config.json'), CFG)
     host = '0.0.0.0' if CFG.get('celular') and CFG.get('celular_token') else '127.0.0.1'
     try:
         srv = Servidor((host, PORT), H)

@@ -1046,7 +1046,8 @@ function celBox(){const C=CEL;if(!C)return '';let qr='';
   if(C.url&&window.qrcode){try{const q=qrcode(0,'M');q.addData(C.url);q.make();qr=q.createSvgTag({cellSize:5,margin:2})}catch(e){}}
   return `<div class="box"><h3>Celular <small>acompanhe e decida pelo celular enquanto joga no PC</small></h3>
    ${C.ativo&&C.url?`<div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap"><div style="background:#fff;padding:6px;border-radius:8px;line-height:0">${qr}</div>
-     <div><p style="margin:0 0 6px">Aponte a câmera do celular para o código (o celular precisa estar no mesmo Wi-Fi do PC).</p><code style="font-size:12px;word-break:break-all">${esc(C.url)}</code>
+     <div><p style="margin:0 0 6px">Aponte a câmera do celular para o código (o celular precisa estar no mesmo Wi-Fi do PC).</p>
+     <p style="margin:6px 0">Ou digite no celular: <b style="font-size:18px">${esc(C.endereco||'')}</b> e o código <b style="font-size:22px;letter-spacing:3px;color:var(--lime)">${esc(C.codigo||'')}</b></p><code style="font-size:12px;word-break:break-all">${esc(C.url)}</code>
      <div style="margin-top:10px;display:flex;gap:8px"><button class="ghost" onclick="celular(true,1)">Gerar link novo</button><button class="ghost" onclick="celular(false)">Desligar</button></div></div></div>
      <h4 style="margin:14px 0 6px">Instalar como app no celular</h4>
      <div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-bottom:8px"><div style="background:#fff;padding:5px;border-radius:8px;line-height:0">${(()=>{try{const q=qrcode(0,'M');q.addData(APK_URL);q.make();return q.createSvgTag({cellSize:3,margin:2})}catch(e){return ''}})()}</div>
