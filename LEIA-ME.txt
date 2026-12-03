@@ -1087,3 +1087,7 @@ VERSÃO 4.34.0 · borda do PES com permissão de administrador
   a borda não saía. Em Sistema > "Dois monitores" aparece o botão "Permitir como administrador". O Windows pergunta
   uma vez (responda Sim) e uma cópia pequena do app, com essa permissão, tira a borda do PES. Ela fecha junto com o app.
   Depois disso, o Windows pergunta de novo sempre que o app abrir.
+
+VERSÃO 4.34.1 · botão "Permitir como administrador" sempre à vista
+- Em Sistema > "Dois monitores", o botão aparece sempre que a permissão ainda não foi dada (antes só aparecia depois
+  de o app tentar mexer na janela com o PES aberto).
