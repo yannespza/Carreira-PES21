@@ -701,6 +701,18 @@ def _resolver_compra(state, m, n, hoje, meu_tid, orcamento, jan, engine, clube):
              f'Não foi possível contratar {j["nome"]}. {n["motivo"]}', clube)
 
 
+def acertar_agora(state, nid, hoje, meu_tid, engine, clube):
+    """Só no espaço de teste: o diretor fecha a negociação na hora (para testar a transferência dentro da janela
+    sem esperar os dias da negociação)."""
+    m = _m(state)
+    n = next((x for x in m['negociacoes'] if x['id'] == nid and x['status'] == 'negociando'), None)
+    if not n:
+        raise ValueError('Essa negociação não está mais em andamento.')
+    n['chance'] = 1.0
+    _resolver_compra(state, m, n, hoje, meu_tid, 10 ** 12, janela(state, hoje), engine, clube)
+    return n
+
+
 def _comprometido(m):
     return sum(n['custo'] for n in m['negociacoes'] if n['status'] in ('acertada', 'pronta'))
 

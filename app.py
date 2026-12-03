@@ -3027,6 +3027,7 @@ class App:
             v = mercado.view(st, sim.s2d(st['data']) if st.get('data') else None)
             v['efetivar'] = 'sim' if 'transferencia' in CFG.get('gravacoes_confirmadas', []) else \
                 'teste' if self.no_slot_teste() else 'nao'
+            v['no_teste'] = bool(self.no_slot_teste())
             if getattr(self, '_pool', None) is not None:
                 if getattr(self, '_filtros_chave', None) != self._pool_chave:
                     self._filtros = mercado.filtros_busca(self._pool, self.mapa)
@@ -4133,6 +4134,11 @@ class H(BaseHTTPRequestHandler):
                         mercado.buscar(A.state, pool, A.mercado_ctx(pool), body.get('filtros') or {}, A.tid())
                     elif u.path == '/api/mercado/indicar':
                         mercado.indicar(A.state, int(body['id']), hoje, A.tid(), A.clube(), A.engine, ctx=A.mercado_ctx())
+                    elif u.path == '/api/mercado/acertar_teste':
+                        if not A.no_slot_teste():
+                            return self.send(400, {'erro': 'Só no espaço de teste.'})
+                        mercado.acertar_agora(A.state, body['id'], hoje, A.tid(), A.engine, A.clube())
+                        A.transferencias_no_jogo()
                     elif u.path == '/api/mercado/cancelar':
                         mercado.cancelar(A.state, body['id'])
                     elif u.path == '/api/mercado/responder':

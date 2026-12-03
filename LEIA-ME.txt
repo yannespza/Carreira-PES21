@@ -1014,3 +1014,8 @@ VERSÃO 4.29.0 · app no celular e transferências feitas pelo app (teste)
   entra no orçamento na hora. Precisa de pelo menos um negócio já feito pelo menu do PES nessa carreira (serve de
   modelo). Para testar: Sistema > criar espaço de teste, acerte um negócio no Mercado, carregue o espaço de teste no
   PES e avance um dia. Se o jogador trocou de clube certinho, aperte "A transferência funcionou no jogo" no Mercado.
+
+VERSÃO 4.29.1 · testar transferência sem esperar o diretor
+- No espaço de teste, cada negociação em andamento (Elenco > Mercado) ganha o botão "🧪 Acertar agora": o diretor fecha
+  na hora e o app já grava o negócio no save de teste. Assim dá para testar dentro da janela que está aberta (a sua
+  carreira está em 24/01/2027 e a janela vai até 31/01).
