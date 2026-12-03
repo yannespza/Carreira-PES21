@@ -1065,3 +1065,7 @@ VERSÃO 4.32.0 · dois monitores: o PES não minimiza quando você clica no app
   a borda e a barra de título do jogo e estica a janela no monitor dele, igual à tela cheia. Assim dá para clicar no
   app no outro monitor sem o jogo minimizar. O app refaz isso sozinho toda vez que o PES abrir.
 - A caixa mostra se o PES está em tela cheia de verdade (ele aparece minimizado) e o tamanho da janela e do monitor.
+
+VERSÃO 4.32.1 · espaço de teste sempre à vista
+- Aba Sistema: a caixa "Espaço de teste" agora fica sempre aberta, logo abaixo de "Gravação no save" (antes ficava
+  fechada, mais embaixo, e se fechava sozinha quando a tela se atualizava).

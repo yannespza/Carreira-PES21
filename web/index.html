@@ -1088,17 +1088,17 @@ function rSistema(){const el=$('sisBox');if(!el||!SIS)return;const G=SIS.gravaca
    ${(V.hist||[]).length?`<div style="margin-top:8px">${V.hist.map(h=>`<div class="sislin"><span>${h.ok?'✅':'⚠️'} <b>${esc(h.motivo||'')}</b><br><small>${esc(h.hora||'')} · ${esc(h.ok?'valeu no jogo aberto':(h.detalhe||'recusado'))}</small></span></div>`).join('')}</div>`:''}
    </div>`})()}
 
-  ${pesBox()}
-  ${celBox()}
   <div class="box"><h3>Gravação no save <small>${esc(G.slot||'')}</small></h3>
     <div class="sislin"><span><i class="dot ${G.cor}"></i><b>${esc(G.texto||'')}</b></span></div>
     <p style="font-size:13px;color:var(--mut);margin-top:8px">${cor[G.cor]||''}</p></div>
-  <details class="box" style="margin-top:14px" ${T.no_teste?'open':''}><summary style="cursor:pointer"><h3 style="display:inline">Espaço de teste <small>opcional · para testar gravações novas sem arriscar a carreira</small></h3></summary>
+  <div class="box" id="sisTesteBox" style="margin-top:14px"><h3>Espaço de teste <small>opcional · para testar gravações novas sem arriscar a carreira</small></h3>
     ${T.no_teste?`<p style="font-size:14px">O app está no <b>espaço de teste</b> (${esc(T.teste)}). O que você fizer aqui não mexe na carreira principal (${esc(T.principal)}). No PES, carregue o espaço ${parseInt(T.teste.slice(2),16)+1} para testar.</p>
       <div style="margin-top:10px"><button class="lime" onclick="sisPrincipal()">Voltar para a carreira principal</button></div>`
     :`<p style="font-size:13px;color:var(--mut)">O app copia o save da carreira atual (${esc(atual.arquivo||'')}, espaço ${atual.espaco||'—'}) para o espaço escolhido. O que estava lá fica guardado numa cópia de segurança. Feche o PES antes.</p>
       <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><select id="sisDest" style="flex:1;min-width:260px;padding:8px">${livresOpc}</select><button class="lime" onclick="sisTeste()">Criar espaço de teste</button></div>`}
-    ${(T.confirmadas||[]).length?`<p style="font-size:12px;color:var(--mut);margin-top:10px">Gravações já testadas no jogo: ${T.confirmadas.map(x=>x=='bola_parada'?'capitão e batedores':x=='lesao_jogo'?'lesões do app no jogo':x).join(', ')}.</p>`:''}</details>
+    ${(T.confirmadas||[]).length?`<p style="font-size:12px;color:var(--mut);margin-top:10px">Gravações já testadas no jogo: ${T.confirmadas.map(x=>x=='bola_parada'?'capitão e batedores':x=='lesao_jogo'?'lesões do app no jogo':x).join(', ')}.</p>`:''}</div>
+  ${pesBox()}
+  ${celBox()}
   <div class="box" style="margin-top:14px"><h3>Cópias de segurança <small>o app copia o save antes de cada gravação · guarda as 15 últimas</small></h3>
     ${bks.length?bks.map(b=>`<div class="sislin"><span><b>${esc(b.copiado_em||'')}</b> · ${esc(b.carreira||'')} ${esc(b.clube||'')} · jogo em ${dm(b.data_jogo)}<br><small>${esc((b.motivos||[]).join(', ')||'antes de uma gravação do app')}${b.arquivo?' · '+esc(b.arquivo):''}</small></span>
       ${b.deste_save===false?'<small>outro save</small>':`<button class="ghost" data-restaurar="${esc(b.id)}">Voltar para esta</button>`}</div>`).join(''):'<div class="empty">Nenhuma cópia ainda.</div>'}
