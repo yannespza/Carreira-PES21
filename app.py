@@ -2074,8 +2074,7 @@ class App:
             'empresa': '__diretoria__', 'de': 'Comissão técnica', 'assunto': 'Escalação ajustada no plano de jogo',
             'texto': texto[0].upper() + texto[1:] + '.',
             'tipo': 'medico', 'oferta_id': None, 'lida': False})
-        aviso = ('Escalação ajustada: ' + texto + '. No jogo, volte ao menu principal e carregue a carreira de novo. '
-                 'Não salve antes de recarregar.')
+        aviso = 'Escalação ajustada: ' + texto + '. ' + self._vale_quando()
         if self.vivo_escalacao(d_antes, 'escalação: ' + texto):
             aviso = 'Escalação ajustada: ' + texto + '. Levando ao jogo aberto.'
         self.status['aviso'] = (self.status['aviso'] + ' ' + aviso) if self.status.get('aviso') else aviso
@@ -2135,7 +2134,7 @@ class App:
             self.briefing_gravar()
         except Exception:
             pass
-        self.status['aviso'] = 'Escalação: capitão e batedores gravados no save. Volte ao menu do PES e carregue a carreira para valer.'
+        self.status['aviso'] = 'Escalação: capitão e batedores gravados no save. ' + self._vale_quando()
 
     def _medico_view(self, st, hoje):
         """Departamento médico. 'no_jogo' (lesão já aplicada no jogo) só aparece se o save ainda tem o jogador
@@ -2230,10 +2229,14 @@ class App:
         self._afastados_jogo(car, None)
         ev['no_jogo'] = {'em': hoje, 'volta': ev['volta']}
         log('lesão gravada no jogo:', ev['jogador'], 'volta', ev['volta'])
-        self.status['aviso'] = (f"{ev['jogador']} foi afastado no jogo até {sim.s2d(ev['volta']).strftime('%d/%m/%Y')}. "
-                                'Volte ao menu do PES e carregue a carreira: ele deve aparecer lesionado no plano de jogo '
-                                'e chega uma mensagem do médico.')
-        self.vivo_lote(d_antes, dias={ev['jogador_id']: self._dias_lesao(car, ev, hoje)}, motivo=f"lesão de {ev['jogador']}")
+        quando = sim.s2d(ev['volta']).strftime('%d/%m/%Y')
+        if self.vivo_lote(d_antes, dias={ev['jogador_id']: self._dias_lesao(car, ev, hoje)}, motivo=f"lesão de {ev['jogador']}"):
+            self.status['aviso'] = (f"{ev['jogador']} afastado até {quando}: já fica fora no jogo aberto. A mensagem do "
+                                    'médico aparece no PES depois que você voltar ao menu principal e carregar a carreira '
+                                    '(se salvar antes, o app completa sozinho quando o PES estiver no menu).')
+        else:
+            self.status['aviso'] = (f"{ev['jogador']} afastado até {quando}: deve aparecer lesionado no plano de jogo, com "
+                                    'a mensagem do médico. ' + self._vale_quando())
         self.escalacao_processar(car)
 
     def sincronizar_jogo(self):
@@ -2262,6 +2265,18 @@ class App:
                   and e.get('jogador_id') in afj and not (afj[e['jogador_id']] or {}).get('volta') == e['volta']
                   and not ((e.get('no_jogo') or {}).get('volta') == e['volta'] and contando.get(e['jogador_id']))
                   and (e.get('no_jogo_tent') or 0) < 3]
+        # 4.45: lesão pela metade (o PES salvou por cima com a carreira aberta: ficou só o contador de dias, sem a
+        # vaga na lista de afastados e sem a mensagem do médico). Suspeita da queda de 04/12 na entrada do jogo.
+        # Completa quando o PES estiver fechado ou no menu principal (aí o jogo lê o save ao carregar a carreira).
+        if not self.game_running() or self.jogo_no_menu():
+            for e in g.get('eventos', []):
+                aj = afj.get(e.get('jogador_id')) or {}
+                if (e.get('tipo') == 'lesao' and e.get('volta', '') > hoje and (e.get('no_jogo') or {}).get('volta')
+                        and aj and aj.get('data') is None and contando.get(e['jogador_id'])
+                        and (e.get('reparo') or 0) < 2 and e not in lesoes):
+                    e['reparo'] = (e.get('reparo') or 0) + 1
+                    log('lesão pela metade no save, completando:', e.get('jogador'))
+                    lesoes.append(e)
         setas_novas, usados = gestao.moral_para_jogo(st, self.elenco, getattr(self, 'setas_jogo', {}) or {})
         if not lesoes and not setas_novas:
             for a in usados:                  # nada a mudar na seta (já no limite): conta como levado
@@ -2310,11 +2325,7 @@ class App:
                     'setas': {nomes.get(p, str(p)): v for p, v in setas_novas.items()}})
         st['no_jogo_hist'] = reg[-60:]
         log('levado ao jogo:', '; '.join(partes))
-        if self.game_running() and not self.jogo_no_menu():
-            self.status['aviso'] = ('Levei ao jogo: ' + '; '.join(partes) + '. No PES, volte ao menu e carregue a carreira '
-                                    'para valer (não salve antes de recarregar).')
-        else:                                 # 4.42.4: PES fechado ou no menu: já vale ao carregar a carreira
-            self.status['aviso'] = 'Levei ao jogo: ' + '; '.join(partes) + '. Já está no save: vale quando você carregar a carreira.'
+        self.status['aviso'] = 'Levei ao jogo: ' + '; '.join(partes) + '. ' + self._vale_quando()
         self.state['aviso_recarregar'] = True
         if self.vivo_lote(d_antes, setas_novas, {e['jogador_id']: self._dias_lesao(car, e, hoje) for e in feitas},
                           motivo='; '.join(partes)):
@@ -2324,6 +2335,26 @@ class App:
 
 
     # ----- jogo aberto: o módulo AppCarreiraJogo.lua aplica na memória (sem recarregar a carreira) -----
+    def _aviso_ok(self):
+        """Botão Entendi: some com o aviso e não mostra de novo o MESMO texto (os avisos de espera, como 'volte ao
+        menu principal', são refeitos a cada poucos segundos e voltavam logo depois do clique)."""
+        a = self.status.get('aviso')
+        agora = time.time()
+        v = {k: t for k, t in (getattr(self, 'avisos_vistos', None) or {}).items() if agora - t < 600}
+        if a:
+            v[a] = agora                    # o mesmo texto fica escondido por 10 minutos
+        self.avisos_vistos = v
+        self.status['aviso'] = None
+
+    def _vale_quando(self):
+        """4.45: quando vale o que o app acabou de gravar no save (quando não deu para levar ao jogo aberto)."""
+        if not self.game_running():
+            return 'Vale quando você abrir a carreira no PES.'
+        if self.jogo_no_menu():
+            return 'Vale quando você carregar a carreira no PES.'
+        return ('No PES, volte ao menu principal e carregue a carreira de novo para valer '
+                '(não salve antes de recarregar, senão o jogo grava por cima).')
+
     def jogo_no_menu(self):
         """4.38: PES aberto no MENU PRINCIPAL, sem carreira carregada, e voltou ao menu DEPOIS do último save
         (módulo 0.15: evento context_reset do Sider). Aí gravar o save é seguro: o jogo lê o arquivo ao carregar."""
@@ -3139,8 +3170,8 @@ class App:
             st['aviso_recarregar'] = False
         else:
             log('jogo aberto: recusado:', r.get('motivo'))
-            self.status['aviso'] = (f"Não deu para aplicar no jogo aberto ({r.get('motivo')}). Está no save: volte ao "
-                                    'menu do PES e carregue a carreira, sem salvar antes.')
+            self.status['aviso'] = (f"Não deu para aplicar no jogo aberto ({r.get('motivo')}). Já está no save. "
+                                    + self._vale_quando())
         if fila:
             self.vivo_conferir()
 
@@ -3189,8 +3220,7 @@ class App:
             raise
         self.save_mtime = car.mtime
         esc['formacao'] = escalacao.formacao(bytes(car.sf.data), esc['off'])
-        self.status['aviso'] = ('Formação gravada no save. No jogo, volte ao menu principal e carregue a carreira '
-                                'de novo. Não salve antes de recarregar.')
+        self.status['aviso'] = 'Formação gravada no save. ' + self._vale_quando()
         self.state['aviso_recarregar'] = True
         if self.vivo_escalacao(d_antes, 'formação e escalação'):
             self.status['aviso'] = 'Formação e escalação gravadas no save. Levando ao jogo aberto.'
@@ -3219,8 +3249,7 @@ class App:
             esc['ordem'] = antes
             raise
         self.save_mtime = car.mtime
-        self.status['aviso'] = ('Escalação gravada no save. No jogo, volte ao menu principal e carregue a carreira '
-                                'de novo. Não salve antes de recarregar.')
+        self.status['aviso'] = 'Escalação gravada no save. ' + self._vale_quando()
         self.state['aviso_recarregar'] = True
         if self.vivo_escalacao(d_antes, 'escalação'):
             self.status['aviso'] = 'Escalação gravada no save. Levando ao jogo aberto.'
@@ -4016,8 +4045,7 @@ class App:
         if not partes:
             return
         partes[0] = partes[0][0].upper() + partes[0][1:]
-        self.status['aviso'] = (' e '.join(partes) + '. No jogo, volte ao menu principal e carregue a carreira de novo '
-                                'para o valor aparecer. Não salve antes de recarregar.')
+        self.status['aviso'] = ' e '.join(partes) + '. ' + self._vale_quando()
         self.state['aviso_recarregar'] = True
         log('dinheiro gravado no save:', '; '.join(partes), '| backup', bk)
         delta = money.get('orc_transf', 0) - orc_antes
@@ -4241,7 +4269,8 @@ class App:
             'livres': eng.slots_livres(eng.hoje()) if eng and eng.hoje() else [],
             'familias': kits.FAMILIAS if self.time else {},
             'save': st.get('save_info'), 'jogo_aberto': self.game_running(), 'gravacao': self.estado_gravacao(),
-            'status': self.status, 'avisos': st.pop('avisos', []) if st else [],
+            'reabrir_pes': bool(self.vivo_estado().get('reabrir')),
+            'status': {**self.status, 'aviso': None} if time.time() - (getattr(self, 'avisos_vistos', None) or {}).get(self.status.get('aviso') or '', 0) < 600 else self.status, 'avisos': st.pop('avisos', []) if st else [],
             'kits_pendentes': self.kits_pendentes(), 'multas': st.get('multas', []),
             'fin_hist': st.get('fin_hist', [])[-60:],
             'fin_saves': st.get('fin_saves', [])[-15:][::-1],
@@ -4838,6 +4867,9 @@ class H(BaseHTTPRequestHandler):
                 log(traceback.format_exc())
                 return self.send(400, {'erro': f'Não consegui usar essa imagem ({e}).'})
             return self.send(200, {'ok': True})
+        if u.path == '/api/aviso/ok':          # 4.45: sem esperar a trava (antes o botão demorava com o app ocupado)
+            A._aviso_ok()
+            return self.send(200, {'ok': True})
         if u.path == '/api/sair':
             self.send(200, {'ok': True})
             log('App encerrado pelo usuário')
@@ -4962,8 +4994,7 @@ class H(BaseHTTPRequestHandler):
                                 A.state.setdefault('redistrib', []).append({'data': A.state.get('data'), 'valor': valor, **novo})
                                 A._mov_app('remanejamento transferências → salários' if valor > 0 else 'remanejamento salários → transferências',
                                            {'orc_transf': -valor, 'orc_salario': valor})
-                                A.status['aviso'] = ('Remanejamento gravado no save. No jogo, volte ao menu principal e carregue a '
-                                                     'carreira de novo (sem salvar antes).')
+                                A.status['aviso'] = 'Remanejamento gravado no save. ' + A._vale_quando()
                             else:
                                 A.state.setdefault('debitos', []).append({'data': A.state.get('data'), 'valor': -valor,
                                                                           'motivo': 'verba extra da diretoria', 'status': 'pendente',
@@ -5270,7 +5301,7 @@ class H(BaseHTTPRequestHandler):
                         m['lida'] = True
                     A.persist(); return self.send(200, {'ok': True})
                 if u.path == '/api/aviso/ok':
-                    A.status['aviso'] = None; return self.send(200, {'ok': True})
+                    A._aviso_ok(); return self.send(200, {'ok': True})
                 if u.path == '/api/kits/testar':
                     # grava só o uniforme escolhido com os contratos ativos + assinados, para conferir no jogo
                     fam = body.get('familia') or next(iter(kits.FAMILIAS))

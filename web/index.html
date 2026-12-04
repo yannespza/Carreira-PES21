@@ -1025,7 +1025,9 @@ const slotName=id=>(S.slots.find(s=>s.id==id)||{}).nome||id;
 const porteTag=p=>p=='grande'?'<span class="tag">GRANDE</span>':p=='media'?'<span class="tag prata">MÉDIA</span>':'<span class="tag bronze">PEQUENA</span>';
 const anos=n=>n+' temporada'+(n>1?'s':'');
 
-function toast(t,err){const e=$('toast');e.textContent=t;e.className='toast'+(err?' err':'');e.style.display='block';clearTimeout(e._t);e._t=setTimeout(()=>e.style.display='none',5000)}
+function toast(t,err){const e=$('toast');e.textContent=t;e.className='toast'+(err?' err':'');e.style.display='block';e.title='Clique para fechar';e.onclick=()=>{e.style.display='none'};clearTimeout(e._t);e._t=setTimeout(()=>e.style.display='none',Math.min(9000,3000+t.length*35))}
+// 4.45: o aviso some no clique, sem esperar o app (antes esperava o servidor e a tela inteira recarregar)
+function avisoOk(b){const ban=b.closest('.banner');if(ban)ban.remove();if(S.status)S.status.aviso=null;api('/api/aviso/ok',{}).then(()=>load(false)).catch(()=>{})}
 async function api(path,body){
   const r=await fetch(path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});
   const j=await r.json(); if(!r.ok){toast(j.erro||'Erro',true);throw j} return j;
@@ -1093,17 +1095,25 @@ function celBox(){const C=CEL;if(!C)return '';let qr='';
    :`<p style="margin:0 0 10px">Abre o app no navegador do celular, pela rede de casa. Nada sai para a internet.</p><button class="lime" onclick="celular(true)">Ligar acesso pelo celular</button>`}</div>`}
 async function carregarSistema(){SISt=Date.now();try{CEL=await (await fetch('/api/celular')).json()}catch(e){}try{SIS=await api('/api/sistema');if(document.activeElement&&document.activeElement.id=='sisDest')return;rSistema()}catch(e){}}
 function rSistema(){const el=$('sisBox');if(!el||!SIS)return;const G=SIS.gravacao||{},T=SIS.slots||{},bks=SIS.backups||[];
-  const cor={verde:'Pode gravar à vontade.',ambar:'O app grava normalmente. Com o selo verde (PES aberto e Negociações aberto uma vez), moral, dinheiro, lesões e plano de jogo entram na hora; sem ele, valem ao carregar a carreira. Desfazer e criar o espaço de teste pedem o jogo fechado.',vermelho:'Com a partida rolando o jogo segura a carreira na memória e grava por cima depois. O app guarda o que tiver para gravar e grava sozinho quando o jogo acabar.'};
+  const cor={verde:'Pode gravar à vontade.',ambar:'O app grava normalmente. Com o selo verde (PES aberto com a carreira carregada), moral, dinheiro, lesões e plano de jogo entram na hora; sem ele, valem ao carregar a carreira. Veja abaixo o que pede o menu principal ou o jogo fechado.',vermelho:'Com a partida rolando o jogo segura a carreira na memória e grava por cima depois. O app guarda o que tiver para gravar e grava sozinho quando o jogo acabar.'};
   const dm=s=>s?s.slice(8,10)+'/'+s.slice(5,7)+'/'+s.slice(0,4):'—';
   const atual=(T.espacos||[]).find(x=>x.atual)||{};
   const livresOpc=(T.espacos||[]).filter(x=>!x.atual).map(x=>`<option value="${x.arquivo}">Espaço ${x.espaco}${x.existe?` · ${esc(x.nome||'')} ${esc(x.clube||'')} ${x.data?dm(x.data):''} (vai ser substituído)`:' · vazio'}</option>`).join('');
   el.innerHTML=`${(()=>{const J=SIS.memoria||{},V=SIS.vivo||{};
    const est=!V.aberto?['vermelho','PES fechado (ou sem o módulo novo)','Com o PES fechado, o que o app decide vai para o save e vale quando você carregar a carreira.']
-     :!V.pronto?['ambar','PES aberto · procurando o Master League','Entre na carreira no PES: o app acha o Master League sozinho em alguns segundos. Se demorar, abra o menu de <b>Negociações</b> uma vez.']
+     :!V.pronto?['ambar','PES aberto · procurando o Master League','Entre na carreira no PES: o app acha o Master League sozinho em alguns segundos. Se passar de um minuto, abra o menu de <b>Negociações</b> uma vez.']
      :['verde','PES aberto · aplicando na hora','Moral, dinheiro, lesões, escalação, formação e contratos entram no jogo aberto em poucos segundos, e o app lê do jogo as setas, a energia e o orçamento de verdade. Pode salvar normalmente no PES.'];
    return `<div class="box"><h3>Jogo aberto <small>aplicar sem recarregar a carreira</small></h3>
    <div class="sislin"><span><i class="dot ${est[0]}"></i><b>${est[1]}</b></span>${V.fila?`<small>${V.fila} na fila</small>`:''}</div>${V.data_jogo?`<div style="font-size:12px;color:var(--mut)">📅 Data lida do jogo: <b>${dt(V.data_jogo)}</b> <small>(${esc(V.datas_jogo||'')})</small></div>`:''}
    <p style="font-size:13px;color:var(--mut);margin-top:8px">${est[2]}</p>
+   <details style="margin-top:8px"><summary style="cursor:pointer;font-size:13px"><b>O que cada coisa pede no PES</b></summary>
+   <div style="font-size:13px;line-height:1.5;margin-top:6px">
+   <p style="margin:4px 0">⚡ <b>Na hora, com a carreira aberta</b> (selo verde): moral, dinheiro, lesões, energia, escalação, formação, capitão e batedores. Pode seguir jogando e salvar normalmente.</p>
+   <p style="margin:4px 0">🏠 <b>Menu principal ou PES fechado</b>: renovação de contrato, lista de transferências, compras e empréstimos. Salve a carreira e volte ao menu principal: o app grava sozinho em poucos segundos; depois carregue a carreira.</p>
+   <p style="margin:4px 0">🔒 <b>Só com o PES fechado</b>: criar o espaço de teste e voltar para uma cópia de segurança.</p>
+   <p style="margin:4px 0">🎮 <b>No menu do PES</b>: vendas e rescisões (Negociações / Dispensar).</p>
+   <p style="margin:4px 0">🔁 <b>Reabrir o PES</b>: só quando o app avisar que o módulo do jogo mudou.</p>
+   <p style="margin:4px 0;color:var(--mut)">Durante a partida o app não grava nada no save: guarda e grava quando o jogo acabar.</p></div></details>
    ${(V.hist||[]).length?`<div style="margin-top:8px">${V.hist.map(h=>`<div class="sislin"><span>${h.ok?'✅':'⚠️'} <b>${esc(h.motivo||'')}</b><br><small>${esc(h.hora||'')} · ${esc(h.ok?'valeu no jogo aberto':(h.detalhe||'recusado'))}</small></span></div>`).join('')}</div>`:''}
    </div>`})()}
 
@@ -1115,7 +1125,7 @@ function rSistema(){const el=$('sisBox');if(!el||!SIS)return;const G=SIS.gravaca
       <div style="margin-top:10px"><button class="lime" onclick="sisPrincipal()">Voltar para a carreira principal</button></div>`
     :`<p style="font-size:13px;color:var(--mut)">O app copia o save da carreira atual (${esc(atual.arquivo||'')}, espaço ${atual.espaco||'—'}) para o espaço escolhido. O que estava lá fica guardado numa cópia de segurança. Feche o PES antes.</p>
       <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><select id="sisDest" style="flex:1;min-width:260px;padding:8px">${livresOpc}</select><button class="lime" onclick="sisTeste()">Criar espaço de teste</button></div>`}
-    ${(T.confirmadas||[]).length?`<p style="font-size:12px;color:var(--mut);margin-top:10px">Gravações já testadas no jogo: ${T.confirmadas.map(x=>x=='bola_parada'?'capitão e batedores':x=='lesao_jogo'?'lesões do app no jogo':x).join(', ')}.</p>`:''}</div>
+    ${(T.confirmadas||[]).length?`<p style="font-size:12px;color:var(--mut);margin-top:10px">Gravações já testadas no jogo: ${T.confirmadas.map(x=>({bola_parada:'capitão e batedores',lesao_jogo:'lesões do app no jogo',transferencia:'compras e empréstimos',lista_venda:'lista de transferências',formacao:'formação'})[x]||x).join(', ')}.</p>`:''}</div>
   ${backupBox()}
   ${pesBox()}
   ${celBox()}
@@ -1287,8 +1297,9 @@ function render(){
    if(ns)bn+=`<div class="banner"><p><b>O marketing sugere ${ns>1?ns+' campanhas':'uma campanha'} nos uniformes:</b> ${(mk.sugestoes||[]).map(x=>esc(x.nome)).join(' · ')}</p><button class="lime" onclick="go('kits')">Ver e decidir</button></div>`;
    rMarketing()}
   if(ATU&&ATU.tem) bn+=`<div class="banner"><p><b>Nova versão disponível (${esc(ATU.nova)}).</b> Você está na ${esc(ATU.atual)}. Sua carreira, contratos e uniformes não são apagados.</p><button class="lime" onclick="atualizarApp()">Atualizar</button></div>`;
+  if(S.reabrir_pes) bn+=`<div class="banner"><p><b>🔁 O módulo do app no jogo foi atualizado.</b> O PES aberto ainda usa o antigo: feche e abra o PES quando puder (não precisa ser agora; o que já funcionava continua funcionando).</p></div>`;
   if(ks.erro) bn+=`<div class="banner err"><p>${esc(ks.erro)}</p></div>`;
-  if(ks.aviso) bn+=`<div class="banner"><p><b>${avisoTitulo(ks.aviso)}</b> ${esc(ks.aviso)}</p><button class="lime" onclick="api('/api/aviso/ok',{}).then(load)">Entendi</button></div>`;
+  if(ks.aviso) bn+=`<div class="banner"><p><b>${avisoTitulo(ks.aviso)}</b> ${esc(ks.aviso)}</p><button class="lime" onclick="avisoOk(this)">Entendi</button></div>`;
   if(ks.kits=='trabalhando'){const p=ks.kits_prog||[0,1];
     bn+=`<div class="banner"><p><b>Gravando os uniformes no jogo…</b> ${esc(ks.kits_msg||'')}</p><div class="prog"><i style="width:${Math.round(100*p[0]/p[1])}%"></i></div></div>`}
   else if(S.kits_pendentes&&S.kits_pendentes.length) bn+=`<div class="banner"><p><b>Mudanças nos uniformes aguardando sua aprovação:</b> ${S.kits_pendentes.map(esc).join(' · ')}</p>

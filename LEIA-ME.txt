@@ -1251,3 +1251,18 @@ VERSÃO 4.44.0 · altitude de verdade
 - O dono da casa, adaptado, entra mais forte: +1 de força, +2 acima de 3.400 m.
 - Viagem antecipada (aclimatação) quase anula o efeito: acima de 3.400 m o time ainda entra com no máximo 93%.
 - Aba Jogo > Fadiga mostra o limite de energia; o auxiliar lembra da altitude no conselho do intervalo.
+
+VERSÃO 4.45.0 · avisos revisados
+- Botão "Entendi" some na hora (antes esperava o app terminar o que estava fazendo e a tela inteira recarregar).
+  O mesmo aviso não volta por 10 minutos: os avisos de espera ("volte ao menu principal") eram refeitos a cada
+  poucos segundos e reapareciam logo depois do clique.
+- Mensagens rápidas (no canto) fecham com um clique e ficam na tela pelo tempo do tamanho do texto.
+- Os avisos de "vale quando" agora seguem a situação real: PES fechado ("vale quando você abrir a carreira"),
+  PES no menu principal ("vale quando você carregar a carreira") ou carreira aberta sem o selo verde ("volte ao
+  menu principal e carregue a carreira, sem salvar antes"). Antes mandavam voltar ao menu mesmo com o PES fechado.
+- Lesão do app: com a carreira aberta o jogador já fica fora na hora; a mensagem do médico entra quando você
+  voltar ao menu. Se o PES salvar por cima antes (ficava a lesão "pela metade", suspeita da queda de 04/12), o app
+  completa sozinho quando o PES estiver no menu ou fechado.
+- Sistema > Jogo aberto ganhou o quadro "O que cada coisa pede no PES" (na hora / menu principal / PES fechado /
+  menu do PES / reabrir o PES). O selo amarelo não pede mais abrir Negociações (o app acha a carreira sozinho).
+- Aviso novo quando o PES aberto está com o módulo antigo do app: feche e abra o PES quando puder.

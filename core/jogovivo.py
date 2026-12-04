@@ -858,6 +858,11 @@ def estado(pasta_jogo):
     out['todos'] = v >= (0, 11)
     out['bandeiras'] = v >= (0, 13)
     out['menu'] = out['aberto'] and v >= (0, 15) and out.get('menu') == '1'
+    # 4.45: o PES carregou o módulo antigo (o app instalou um novo depois): só vale ao reabrir o jogo
+    import re as _re
+    mv = _re.search(r'version = "([\d.]+)"', LUA)
+    novo = tuple(int(x) for x in mv.group(1).split('.')) if mv else v
+    out['reabrir'] = out['aberto'] and v < novo
     try:
         out['menu_hora'] = int(out.get('menu_hora') or 0)
     except ValueError:
