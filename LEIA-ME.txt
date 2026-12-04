@@ -1139,3 +1139,7 @@ VERSÃO 4.38.3 · menos peso durante a partida
 - Durante o jogo o módulo do app no Sider fica quieto: não lê mais a tabela de todos os jogadores, não procura a data
   nem aplica pedidos (essas leituras pesadas podiam dar travadinhas). Só anota os gols e os jogadores em campo.
 - O app também não pede leituras pesadas ao jogo enquanto a partida está em andamento.
+
+VERSÃO 4.38.4 · leitura dos jogadores em campo corrigida
+- No teste de 03/12 a gravação dos jogadores em campo ficou vazia por um erro na leitura dos endereços. Corrigido.
+  (Os autores dos gols já vinham certos pelo módulo da partida ao vivo.)

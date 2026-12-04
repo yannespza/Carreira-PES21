@@ -22,7 +22,7 @@ LUA = r'''-- AppCarreiraJogo.lua (App de Carreira PES 21): leva ao jogo ABERTO o
 -- quando o jogo lê o orçamento (menu de Negociações, uma vez por sessão).
 -- Jogadores: registro de 0x17C B na memória (Cheat Table do xAranaktu); acha pelo par "nº de registro + id";
 -- seta em id+0x117 (bits 0-2), dias de lesão em id+0x118.
-local m = { version = "0.16" }
+local m = { version = "0.17" }
 local HOOK = "\x8B\x87\xF4\xCB\x6E\x01\x89\x45\xC4\x48\x8D\x55\xC4\x48\x8D\x4D\xD0"
 local TAM = __TAM__
 local ORC, ORC2 = 0x16ECBF4, 0x16ECC04
@@ -585,6 +585,7 @@ end
 local function ptr(a)
     if not legivel(a, 8) then return nil end
     local v = memory.unpack("u64", memory.read(a, 8))
+    v = v and tonumber(v)          -- 0.17: u64 chega como cdata (o teste de 03/12 não leu nada por isso)
     if v and v > 0x10000 and v < 0x7FFFFFFF0000 then return v end
     return nil
 end
@@ -637,6 +638,12 @@ local function despejar(st)
     if partida.dumps >= 400 then return end
     local e = exe_base()
     local raiz = e and ptr(e + 0x36F3DC8)
+    if not partida.diag then
+        partida.diag = true
+        local t0 = raiz and ptr(raiz + 0xA3 * 40)
+        anotar(string.format("diag exe=%s raiz=%s time0=%s", e and memory.hex(e) or "nil", raiz and memory.hex(raiz) or "nil",
+            t0 and memory.hex(t0) or "nil"))
+    end
     if not raiz then return end
     local f = io.open(PASTA .. "partida_jogadores.bin", "ab")
     if not f then return end
