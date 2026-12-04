@@ -2803,8 +2803,15 @@ class App:
                                                      'motivo': ('taxa de empréstimo de ' if tipo == 'emprestimo' else 'compra de ') + j['nome']})
         quando = min(i['chegada'] for *_r, i in feitos)
         txt = ', '.join(f"{'sai' if t == 'emprestimo_saida' else 'chega'} {j['nome']}" for t, _x, j, _v, _i in feitos)
-        self.status['aviso'] = (f"Negócio gravado no save ({txt}) para {quando.strftime('%d/%m/%Y')}. Abra o PES, carregue "
-                                f"a carreira e avance até essa data.")
+        self.status['aviso'] = (f"Negócio gravado no save ({txt}) para {quando.strftime('%d/%m/%Y')}. Carregue a carreira "
+                                f"no PES e avance até essa data.")
+        if self.engine:          # 4.38.2: também nas mensagens (o aviso do topo pode ser trocado por outro em segundos)
+            self.engine.s.setdefault('mensagens', []).append(
+                {'id': self.engine._id(), 'data': st.get('data'), 'empresa': '__diretoria__',
+                 'de': 'Diretor de futebol · ' + self.clube(), 'assunto': 'Negócio registrado no jogo: ' + txt,
+                 'texto': (f"Está tudo registrado no jogo ({txt}). A chegada é em {quando.strftime('%d/%m/%Y')}: carregue "
+                           'a carreira no PES e avance até essa data.'),
+                 'tipo': 'diretoria', 'oferta_id': None, 'lida': False})
         log('transferências gravadas:', txt)
 
     def _vivo_pags(self, lote, ok):
