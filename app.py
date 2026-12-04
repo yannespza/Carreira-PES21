@@ -1556,7 +1556,7 @@ class App:
                 st.pop('intervalo', None)
             elif e.get('tipo') == 'periodo' and not st.get('intervalo_feito') == f"{st.get('data')}|{adv_id}":
                 st['intervalo_feito'] = f"{st.get('data')}|{adv_id}"
-                st['intervalo'] = {'texto': self._conselho_intervalo(gp, gc, adv, adv_id), 'em': time.time()}
+                st['intervalo'] = {'texto': self._conselho_intervalo(gp, gc, adv, adv_id, lado_meu), 'em': time.time()}
                 post(r.choice(['Intervalo. Ganhando, mas não dá pra relaxar!', 'Vamos manter esse ritmo no segundo tempo!'])
                      if gp > gc else r.choice(['Intervalo e empate. Precisa de mais coragem no 2º tempo!', 'Tá faltando criatividade. Mexe, professor!'])
                      if gp == gc else r.choice([f'Perdendo pro {adv} no intervalo. Inaceitável!', 'Professor, precisa mexer AGORA!']),
@@ -1570,7 +1570,22 @@ class App:
         m['posts'] = m.get('posts', [])[-300:]
         self.avisos_gravar()
 
-    def _conselho_intervalo(self, gp, gc, adv, adv_id=None):
+    def energia_em_campo(self, lado_meu=None):
+        """4.39: [(energia %, id)] de quem está em campo no nosso time agora (módulo 0.18), do mais cansado ao menos."""
+        pj = CFG.get('pasta_jogo')
+        e = jogovivo.ler_energia_partida(pj) if pj else None
+        if not e:
+            return []
+        if lado_meu is None:
+            tid = int(self.tid() or 0)
+            lado = 0 if int(e.get('casa') or -1) == tid else 1 if int(e.get('fora') or -1) == tid else None
+        else:
+            lado = 0 if lado_meu == 'casa' else 1
+        if lado is None:
+            return []
+        return sorted((j['energia'], j['id']) for j in jogovivo.em_campo(e['lados'].get(lado) or []))
+
+    def _conselho_intervalo(self, gp, gc, adv, adv_id=None, lado_meu=None):
         """Conselho do auxiliar no intervalo: placar, energia (se o jogo mostrar ao vivo) e o perigo do adversário."""
         L = [f"INTERVALO · {gp} x {gc} · o auxiliar:"]
         if gp > gc:
@@ -1579,12 +1594,12 @@ class App:
             L.append('Empate: dá para arriscar mais. Um meia a mais ou um ponta rápido pode desequilibrar.')
         else:
             L.append('Atrás no placar: subir a marcação e colocar mais um atacante. Não dá para esperar.')
-        ini, agora = getattr(self, '_energia_inicio', None) or {}, getattr(self, 'energia_viva', None) or {}
-        tit = [p for p in ((self.escalacao or {}).get('vagas') or [])[:11] if p]
-        caiu = [(agora[p], p) for p in tit if p in agora and p in ini and ini[p] - agora[p] >= 8]
+        # 4.39: energia de verdade da partida (bloco do time na memória, módulo 0.18)
+        caiu = [(e, p) for e, p in self.energia_em_campo(lado_meu) if e <= 70]
         if caiu:
             nomes = {j['id']: j['nome'] for j in self.elenco or []}
-            L.append('Mais cansados: ' + ', '.join(f"{nomes.get(p, p)} ({e}%)" for e, p in sorted(caiu)[:3]) + '.')
+            L.append('Mais cansados: ' + ', '.join(f"{nomes.get(p, p)} ({e}%)" for e, p in caiu[:3]) +
+                     '. Pense em trocar quem está abaixo de 50%.')
         a = getattr(self, 'analise_adv', None) or {}
         if a.get('perigo') and a.get('adv') == adv_id:
             L.append(f"No {adv}, o perigo continua sendo {a['perigo'][0]['nome']}.")
@@ -1596,6 +1611,12 @@ class App:
         it = st.get('intervalo')
         if it and time.time() - it.get('em', 0) < 1800:
             L.append(it['texto'])
+        elif self.partida_ao_vivo():
+            cans = [(e, p) for e, p in self.energia_em_campo() if e <= 60]
+            if cans:
+                nomes = {j['id']: j['nome'] for j in self.elenco or []}
+                L.append('ENERGIA EM CAMPO · mais cansados: ' +
+                         ', '.join(f"{nomes.get(p, p)} {e}%" for e, p in cans[:3]))
         msgs = [x for x in st.get('mensagens', []) if not x.get('lida')]
         if msgs:
             L.append('AVISOS DO APP (' + str(len(msgs)) + ' sem ler):')

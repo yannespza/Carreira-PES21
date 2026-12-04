@@ -22,7 +22,7 @@ LUA = r'''-- AppCarreiraJogo.lua (App de Carreira PES 21): leva ao jogo ABERTO o
 -- quando o jogo lê o orçamento (menu de Negociações, uma vez por sessão).
 -- Jogadores: registro de 0x17C B na memória (Cheat Table do xAranaktu); acha pelo par "nº de registro + id";
 -- seta em id+0x117 (bits 0-2), dias de lesão em id+0x118.
-local m = { version = "0.17" }
+local m = { version = "0.18" }
 local HOOK = "\x8B\x87\xF4\xCB\x6E\x01\x89\x45\xC4\x48\x8D\x55\xC4\x48\x8D\x4D\xD0"
 local TAM = __TAM__
 local ORC, ORC2 = 0x16ECBF4, 0x16ECC04
@@ -601,10 +601,9 @@ end
 local partida = nil
 function m.set_teams(ctx, home, away)
     carreira_aberta("partida")
-    partida = {home = home, away = away, placar = 0, dumps = 0, quadro = quadro}
+    partida = {home = home, away = away, placar = 0, quadro = quadro}
     escrever("partida_gols.txt", "home=" .. tostring(home) .. " away=" .. tostring(away) .. " hora_unix=" .. agora() .. "\n")
-    local f = io.open(PASTA .. "partida_jogadores.bin", "wb")
-    if f then f:close() end
+    escrever("energia_partida.txt", "")
 end
 
 local function relogio()
@@ -634,34 +633,35 @@ local function gols_vivo(st)
         st.clock_minutes or 0, st.clock_seconds or 0, tostring(st.period), tostring(pid)))
 end
 
-local function despejar(st)
-    if partida.dumps >= 400 then return end
+-- 0.18: ENERGIA EM CAMPO (achada no teste de 03/12): bloco do time na partida = [raiz+(0xA3+lado)*40] com
+-- u32 lado + 40 u32 (vaga no elenco, na ordem do plano de jogo) e, a partir de +0xA8, 40 jogadores de 0x128 B
+-- (vaga = índice). No jogador: +0x8D energia % (cai durante o tempo, sobe um pouco no intervalo), +0x118 id,
+-- +0x120 = 1 entrou ou saiu por substituição. A ordem do cabeçalho muda a cada troca: posições 0-10 = em campo.
+local TAM_TIME = 0xA8 + 40 * 0x128
+local function energia_partida(st)
     local e = exe_base()
     local raiz = e and ptr(e + 0x36F3DC8)
-    if not partida.diag then
-        partida.diag = true
-        local t0 = raiz and ptr(raiz + 0xA3 * 40)
-        anotar(string.format("diag exe=%s raiz=%s time0=%s", e and memory.hex(e) or "nil", raiz and memory.hex(raiz) or "nil",
-            t0 and memory.hex(t0) or "nil"))
-    end
     if not raiz then return end
-    local f = io.open(PASTA .. "partida_jogadores.bin", "ab")
-    if not f then return end
-    local cab = function(tipo, idx, n)
-        return "PJ" .. string.char(tipo, idx) .. memory.pack("u32", tonumber(agora()) or 0) ..
-            memory.pack("u16", st.clock_minutes or 0) .. memory.pack("u16", st.clock_seconds or 0) .. memory.pack("u32", n)
-    end
+    local L = {string.format("hora_unix=%s\nminuto=%d\nsegundo=%d\nperiodo=%s\ncasa=%s\nfora=%s", agora(),
+        st.clock_minutes or 0, st.clock_seconds or 0, tostring(st.period), tostring(partida.home), tostring(partida.away))}
     for lado = 0, 1 do
         local t = ptr(raiz + (0xA3 + lado) * 40)
-        local n = 0xA8 + 40 * 0x128
-        if t and legivel(t, n) then f:write(cab(1, lado, n) .. memory.read(t, n)) end
+        if t and legivel(t, TAM_TIME) then
+            local x = memory.read(t, TAM_TIME)
+            for pos = 0, 39 do
+                local o = 4 + pos * 4
+                local vaga = x:byte(o + 1) + x:byte(o + 2) * 256
+                if vaga < 40 then
+                    local j = 0xA8 + vaga * 0x128
+                    local pid = memory.unpack("u32", x:sub(j + 0x119, j + 0x11C))
+                    if pid and pid > 0 and pid < 2000000 then
+                        L[#L + 1] = string.format("e %d %d %d %d %d", lado, pos, pid, x:byte(j + 0x8E), x:byte(j + 0x121))
+                    end
+                end
+            end
+        end
     end
-    for i = 0, 21 do
-        local c = ptr(raiz + (0xF3 + i) * 40)
-        if c and legivel(c, 0x200) then f:write(cab(2, i, 0x200) .. memory.read(c, 0x200)) end
-    end
-    f:close()
-    partida.dumps = partida.dumps + 1
+    if #L > 1 then escrever("energia_partida.txt", table.concat(L, "\n") .. "\n") end
 end
 
 function m.display_frame(ctx)
@@ -672,9 +672,9 @@ function m.display_frame(ctx)
             gols_vivo(st)
             local rel = (st.period or 0) * 10000 + (st.clock_minutes or 0) * 60 + (st.clock_seconds or 0)
             if rel ~= partida.rel_vivo then partida.rel_vivo, partida.mov = rel, quadro end
-            if quadro - partida.quadro >= 900 and rel ~= partida.rel then
+            if quadro - partida.quadro >= 240 and rel ~= partida.rel then
                 partida.quadro, partida.rel = quadro, rel
-                despejar(st)
+                energia_partida(st)
             end
         end
     end
@@ -719,7 +719,7 @@ function m.overlay_on(ctx)
     return "App Carreira · jogo aberto " .. m.version .. "\nMaster League na memória: " ..
         (b and memory.hex(b) or "procurando (carregue a carreira; leva até 1 min)") .. "\nSituação: " .. situacao ..
         (menu and "\nMenu principal: o app pode gravar o save" or "") ..
-        (partida and ("\nPartida: " .. partida.dumps .. " leituras, placar " .. partida.placar) or "")
+        (partida and ("\nPartida: placar " .. partida.placar) or "")
 end
 
 function m.init(ctx)
@@ -842,6 +842,38 @@ def estado(pasta_jogo):
         out['menu_hora'] = 0
     out['pronto'] = out['aberto'] and bool(out.get('base')) and not out['menu']
     return out
+
+
+def ler_energia_partida(pasta_jogo, max_idade=60):
+    """4.39 (módulo 0.18): energia em campo da partida em andamento. {'minuto', 'periodo', 'casa', 'fora',
+    'lados': {0: [...], 1: [...]}} com itens {'pos', 'id', 'energia', 'sub'}; None se velho ou sem arquivo."""
+    import time
+    try:
+        caminho = os.path.join(pasta(pasta_jogo), 'energia_partida.txt')
+        if time.time() - os.path.getmtime(caminho) > max_idade:
+            return None
+        linhas = open(caminho, encoding='utf-8', errors='replace').read().splitlines()
+    except OSError:
+        return None
+    out = {'lados': {0: [], 1: []}}
+    for ln in linhas:
+        if ln.startswith('e '):
+            p = ln.split()
+            try:
+                lado, pos, pid, en, sub = (int(x) for x in p[1:6])
+            except ValueError:
+                continue
+            out['lados'].setdefault(lado, []).append({'pos': pos, 'id': pid, 'energia': en, 'sub': sub})
+        elif '=' in ln:
+            k, v = ln.split('=', 1)
+            out[k] = int(v) if v.lstrip('-').isdigit() else v
+    return out if any(out['lados'].values()) else None
+
+
+def em_campo(lado_lista):
+    """Quem está em campo: as 11 primeiras posições da ordem do plano (o jogo troca a ordem a cada substituição;
+    'sub' = 1 marca quem já entrou ou saiu)."""
+    return [j for j in lado_lista if j['pos'] < 11]
 
 
 def pedir_aplicar(pasta_jogo, sessao, conferir, setas=None, dias=None, dinheiro=0, orc_antes=None, trocas=None, plano=None,

@@ -1147,3 +1147,9 @@ VERSÃO 4.38.4 · leitura dos jogadores em campo corrigida
 VERSÃO 4.38.5 · textos
 - Não é mais preciso abrir o menu Negociações: desde a 4.19 o app acha a carreira na memória sozinho, depois que ela é
   carregada. Os avisos antigos que pediam isso foram trocados.
+
+VERSÃO 4.39.0 · energia em campo ao vivo
+- Achamos onde o jogo guarda a energia de cada jogador durante a partida (a mesma barra que vai caindo na tela).
+- No intervalo, o conselho do auxiliar diz quem são os mais cansados com a energia de verdade.
+- Durante o jogo, o painel do Sider (barra de espaço) mostra no topo quem está abaixo de 60%.
+- A gravação experimental da partida (arquivo grande) acabou: o módulo agora só anota os gols e a energia.
