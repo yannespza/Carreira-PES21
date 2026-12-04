@@ -1189,3 +1189,11 @@ VERSÃO 4.41.0 · energia de verdade depois do jogo
   energia limitada no PES.
 - Lesão por desgaste: quem terminou com 30% ou menos também entra no sorteio, e a chance sobe ou desce conforme a
   energia final (mais cansado, mais risco). A mensagem do DM diz com quanto o jogador terminou.
+
+VERSÃO 4.42.0 · lista de transferências pelo app (em teste)
+- Achamos onde o PES guarda a lista de transferências: comparando o save antes e depois de você listar o Khellven
+  pelo menu do jogo, só um sinal na ficha dele mudou. Conferido com a memória do jogo em mais de 2 mil jogadores.
+- "Colocar à venda" e "Tirar da venda" (Elenco > conversa com o jogador) agora gravam esse sinal no save, com o PES
+  no menu principal ou fechado. Ao carregar a carreira, o jogador aparece na lista do PES e os clubes do jogo podem
+  fazer propostas. Quem você listou direto no PES o app não tira.
+- Como toda gravação nova, vale só no espaço de teste até você apertar "A lista de transferências funcionou no jogo".

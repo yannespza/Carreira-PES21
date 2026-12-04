@@ -1046,6 +1046,34 @@ def preparar_setas(data: bytearray, setas, team_id=None):
     return _bloco_editar(data, {pid: faz(v) for pid, v in setas.items()}, team_id)
 
 
+# 4.42: listas do jogador na ficha do bloco comprimido, u8 em id+0x76: bit 0 = lista de transferências, bit 1 = lista de
+# empréstimos (bit 2 = outra opção do menu do jogador). Achado em 03/12 comparando o save antes/depois de listar o
+# Khellven pelo menu do PES (só esse byte mudou só nele) e conferido com a memória do jogo: 516 de 518 e 1484 de 1484.
+LISTA_OFF = 0x76
+LISTA_TRANSF, LISTA_EMPREST = 1, 2
+
+
+def listas_jogo(data, pids, team_id=None):
+    """{pid: byte das listas} do save (bit 0 transferências, bit 1 empréstimos)."""
+    try:
+        pos, blob = _bloco_ler(data, pids, team_id)
+    except Exception:
+        return {}
+    off = LISTA_OFF - LESAO_DIAS
+    return {pid: blob[i + off] for pid, i in pos.items()}
+
+
+def preparar_listas(data: bytearray, mudancas, team_id=None):
+    """Liga/desliga bits das listas: {pid: (bit, ligado)}. Devolve o desfazer."""
+    off = LISTA_OFF - LESAO_DIAS
+
+    def faz(bit, on):
+        def fn(blob, i):
+            blob[i + off] = (blob[i + off] | bit) if on else (blob[i + off] & ~bit & 0xFF)
+        return fn
+    return _bloco_editar(data, {pid: faz(b, on) for pid, (b, on) in mudancas.items()}, team_id)
+
+
 TRAVA = None          # função(caminho) -> motivo para não gravar agora, ou None (o app define)
 
 

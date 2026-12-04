@@ -1167,6 +1167,13 @@ class App:
                         self.persist()
                 except Exception:
                     log(traceback.format_exc())
+            if set(((self.state or {}).get('mercado') or {}).get('listados') or []) != set((self.state or {}).get('lista_save_quer') or []):
+                try:
+                    with LOCK:
+                        self.lista_venda_no_save()
+                        self.persist()
+                except Exception:
+                    log(traceback.format_exc())
             # afastamento novo do app (indisciplina, problema pessoal...) tira o jogador do plano de jogo na hora
             try:
                 car_ = self.career
@@ -2455,6 +2462,52 @@ class App:
                           motivo='lista de transferências: ' + ', '.join(('+' if on else '-') + nomes.get(p, str(p)) for p, _o, _m, on in mud)):
             st['lista_venda_enviado'] = {**{str(k): v for k, v in enviado.items()}, **{str(p): on for p, _o, _m, on in mud}}
             log('lista de transferências no jogo:', mud)
+
+    def lista_venda_no_save(self):
+        """4.42: quem você coloca à venda (ou tira) no app vai para a LISTA DE TRANSFERÊNCIAS do PES pelo save: bit 0
+        do byte id+0x76 da ficha do jogador (o mesmo que o jogo grava quando você lista pelo menu Negociações).
+        Só leva o que mudou no app; nunca tira quem você listou direto no PES. Grava com o PES fechado ou no menu
+        principal (como as transferências). Tipo de gravação 'lista_venda' (espaço de teste até confirmar)."""
+        st, car = self.state, self.career
+        if not st or not car or not self.elenco:
+            return
+        meus = {j['id'] for j in self.elenco}
+        quer = set((st.get('mercado') or {}).get('listados') or []) & meus
+        antes = set(st.get('lista_save_quer') or [])
+        if quer == antes:
+            return
+        try:
+            self.gravacao_liberada('lista_venda')
+        except ValueError:
+            return
+        if os.path.getmtime(car.path) != car.mtime or (savedata.TRAVA and savedata.TRAVA(car.path)):
+            return
+        if self.game_running() and not self.jogo_no_menu():
+            self.status['aviso'] = ('Lista de transferências: para entrar no PES, salve a carreira e volte ao menu '
+                                    'principal (ou feche o jogo). O app grava sozinho.')
+            return
+        atual = savedata.listas_jogo(bytes(car.sf.data), sorted(meus), self.tid())
+        mud = {}
+        for pid in (quer ^ antes):
+            alvo = pid in quer
+            if pid in atual and bool(atual[pid] & savedata.LISTA_TRANSF) != alvo:
+                mud[pid] = (savedata.LISTA_TRANSF, alvo)
+        if mud:
+            desf = []
+            try:
+                desf = savedata.preparar_listas(car.sf.data, mud, self.tid())
+                nomes = {j['id']: j['nome'] for j in self.elenco}
+                txt = ', '.join(('+' if on else '−') + nomes.get(p, str(p)) for p, (_b, on) in mud.items())
+                car.write(os.path.join(DATA, 'backups_save'), log, 'lista de transferências: ' + txt)
+            except Exception as ex:
+                for o, b_ in reversed(desf):
+                    car.sf.data[o:o + len(b_)] = b_
+                log('lista de transferências não gravada:', ex)
+                return
+            self.save_mtime = car.mtime
+            log('lista de transferências no save:', txt)
+            self.status['aviso'] = f'Lista de transferências do PES atualizada ({txt}). Carregue a carreira no jogo.'
+        st['lista_save_quer'] = sorted(quer)
 
     def todos_jogo_atualizar(self, e, pasta):
         """4.21: tabela de TODOS os jogadores do Master League lida da memória (valor de mercado, clube atual,
@@ -4625,6 +4678,7 @@ class H(BaseHTTPRequestHandler):
                         elif not body.get('on') and pid_ in lst:
                             lst.remove(pid_)
                         A.lista_venda_sincronizar()
+                        A.lista_venda_no_save()
                     elif u.path == '/api/mercado/cancelar':
                         mercado.cancelar(A.state, body['id'])
                     elif u.path == '/api/mercado/responder':
@@ -5106,7 +5160,7 @@ class H(BaseHTTPRequestHandler):
                     return self.send(200, {'ok': True})
                 if u.path == '/api/sistema/confirmar':
                     tipo = body.get('tipo')
-                    if tipo not in ('bola_parada', 'lesao_jogo', 'transferencia', 'rescisao'):
+                    if tipo not in ('bola_parada', 'lesao_jogo', 'transferencia', 'rescisao', 'lista_venda'):
                         raise ValueError('Tipo de gravação desconhecido.')
                     conf = CFG.setdefault('gravacoes_confirmadas', [])
                     if body.get('ok', True) and tipo not in conf:
