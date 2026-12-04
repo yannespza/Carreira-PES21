@@ -1990,6 +1990,18 @@ class App:
         pos = {j['id']: j.get('pos', '') for j in (self.elenco or [])}
         return lambda pid: pos.get(pid, '')
 
+    def _aptidao_fn(self):
+        """4.46: posições que cada jogador sabe fazer (ficha do patch), em siglas do app: {sigla: 1 ou 2}."""
+        apt = {}
+        for j in self.elenco or []:
+            a = {}
+            for k, v in (((j.get('ficha') or {}).get('posicoes')) or {}).items():
+                s = escalacao.APT_APP.get(k)
+                if s and v:
+                    a[s] = max(a.get(s, 0), v)
+            apt[j['id']] = a
+        return lambda pid: apt.get(pid, {})
+
     def _nome(self, pid):
         for j in self.elenco or []:
             if j['id'] == pid:
@@ -2019,11 +2031,17 @@ class App:
         antes_afast = st.get('escalacao_afastados') or []
         st['escalacao_afastados'] = afast_agora
         novos = {p for p in afast_agora if p not in antes_afast}
-        if not novos:
+        trocados = escalacao.goleiro_trocado(esc, self._posicao_fn())
+        if not novos and not trocados:
             return
         no_jogo = {j['id'] for j in self.elenco or [] if j.get('afastado_jogo')}
         indisp = lambda pid: todos(pid) or ({'motivo': 'lesionado no jogo'} if pid in no_jogo else None)
-        ordem, mud = escalacao.ajustar(esc, indisp, self._posicao_fn(), sair=novos)
+        ordem, mud = escalacao.ajustar(esc, indisp, self._posicao_fn(), sair=novos, aptidao=self._aptidao_fn())
+        sem = [self._nome(m[2]) for m in mud if isinstance(m, tuple) and m[0] == 'sem']
+        if sem:                               # 4.46: ninguém da posição (nem vizinha) para entrar: o técnico escolhe
+            self._msg_app('Auxiliar técnico', 'Escalação: falta substituto da posição',
+                          f"Não achei no elenco ninguém da mesma posição (nem de posição parecida) para o lugar de "
+                          f"{', '.join(sem)}. Não coloquei ninguém fora de posição: escale você na aba Escalação ou no PES.")
         if ordem == esc['ordem']:
             return
         antes = list(esc['ordem'])
@@ -2046,8 +2064,13 @@ class App:
             if not isinstance(m, tuple):
                 continue
             tipo, entrou, saiu, info = m
+            if tipo == 'sem':
+                continue
             if tipo == 'liberado':
                 liberado_txt.append(self._nome(entrou))
+                continue
+            if info and info.get('motivo') == 'fora de posição':
+                entram.append(f'{self._nome(entrou)} no lugar de {self._nome(saiu)} (estava fora de posição, foi para o banco)')
                 continue
             if info:
                 saem.setdefault(saiu, (info.get('motivo') or 'afastado').lower())

@@ -1266,3 +1266,13 @@ VERSÃO 4.45.0 · avisos revisados
 - Sistema > Jogo aberto ganhou o quadro "O que cada coisa pede no PES" (na hora / menu principal / PES fechado /
   menu do PES / reabrir o PES). O selo amarelo não pede mais abrir Negociações (o app acha a carreira sozinho).
 - Aviso novo quando o PES aberto está com o módulo antigo do app: feche e abra o PES quando puder.
+
+VERSÃO 4.46.0 · substituto pela posição
+- Quando o app afasta um titular, o substituto agora é escolhido pela posição: primeiro quem joga na mesma
+  posição; depois quem tem a posição como secundária na ficha; depois a posição mais parecida (zagueiro →
+  volante/lateral; lateral → ala/zagueiro; volante → meia/zagueiro; meia → volante/ala; ponta → outro ponta/
+  atacante; atacante → ponta/meia). Goleiro só no gol, e jogador de linha nunca vai para o gol.
+- Se não houver ninguém que sirva, o app não inventa: o auxiliar avisa nas mensagens para você escalar.
+- Correção: a escalação da carreira estava com o goleiro Carlos Miguel no ataque (montado por uma versão antiga
+  do app). O app tira goleiro da linha sozinho (volta para o banco, onde fica como goleiro reserva) e põe um
+  atacante no lugar.

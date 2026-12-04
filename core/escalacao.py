@@ -26,6 +26,22 @@ OFF_FORM_ATIVA = 0x1e0  # 1º bloco, logo depois do nome do técnico: é a forma
 
 GRUPO = {'GL': 'G', 'ZAG': 'D', 'LE': 'D', 'LD': 'D', 'VOL': 'M', 'MEI': 'M', 'ME': 'M', 'MD': 'M',
          'PE': 'A', 'PD': 'A', 'ATA': 'A'}
+# 4.46: para cada papel da vaga, as posições de jogador que podem cobrir, da mais parecida para a menos
+PROXIMA = {
+    'ZAG': ['VOL', 'LE', 'LD'],
+    'LE': ['ME', 'LD', 'ZAG', 'VOL'],
+    'LD': ['MD', 'LE', 'ZAG', 'VOL'],
+    'VOL': ['MEI', 'ZAG', 'ME', 'MD'],
+    'MEI': ['VOL', 'ME', 'MD', 'PE', 'PD', 'ATA'],
+    'ME': ['PE', 'MEI', 'MD', 'LE'],
+    'MD': ['PD', 'MEI', 'ME', 'LD'],
+    'PE': ['PD', 'ME', 'ATA', 'MEI'],
+    'PD': ['PE', 'MD', 'ATA', 'MEI'],
+    'ATA': ['PE', 'PD', 'MEI'],
+}
+# posições da ficha (sigla do PES) -> sigla do app
+APT_APP = {'GO': 'GL', 'ZC': 'ZAG', 'LE': 'LE', 'LD': 'LD', 'VOL': 'VOL', 'MLG': 'MEI', 'MLE': 'ME', 'MLD': 'MD',
+           'MAT': 'MEI', 'PTD': 'PD', 'SA': 'ATA', 'CA': 'ATA', 'PTE': 'PE'}
 PAPEL = savedata.POSICOES          # código de posição do PES -> sigla do app (usada para achar substituto)
 # sigla exata da vaga na formação, igual ao mapinha do plano de jogo do PES em português
 PAPEL_EXATO = ['GO', 'ZC', 'LE', 'LD', 'VOL', 'MLG', 'MLE', 'MLD', 'MAT', 'PTE', 'PTD', 'SA', 'CA']   # como o jogo escreve
@@ -143,12 +159,14 @@ def grupos(ordem):
     return ordem[:N_TIT], ordem[N_TIT:N_TIT + N_RES], ordem[N_TIT + N_RES:]
 
 
-def ajustar(esc, indisponivel, posicao, sair=None):
+def ajustar(esc, indisponivel, posicao, sair=None, aptidao=None):
     """Tira da escalação quem está indisponível e completa com quem pode jogar.
 
     esc: resultado de ler(); indisponivel(pid) -> motivo ou None; posicao(pid) -> sigla (GL, ZAG...).
-    Regras: o titular indisponível dá lugar a um reserva da mesma posição (senão do mesmo setor, senão o 1º
-    reserva de linha; goleiro só por goleiro). O reserva indisponível dá lugar ao 1º não relacionado
+    Regras (4.46): o titular indisponível dá lugar a quem joga na mesma posição; senão a quem tem a posição como
+    secundária na ficha (aptidao(pid) -> {sigla: 1|2}); senão a vizinha mais parecida (PROXIMA). Goleiro só por
+    goleiro e goleiro nunca na linha; atacante não vira zagueiro nem zagueiro vira atacante. Sem ninguém que
+    sirva, a vaga fica como está e o aviso diz que falta substituto. O reserva indisponível dá lugar ao 1º não relacionado
     disponível. Quem está indisponível vai para o fim da lista dos não relacionados.
     sair: se vier, só esses saem (os outros indisponíveis só não entram no lugar de ninguém).
     Devolve (nova ordem, lista de mudanças em texto); a ordem não muda se não houver nada a fazer."""
@@ -160,48 +178,71 @@ def ajustar(esc, indisponivel, posicao, sair=None):
     livre = lambda s: pid(s) is not None and not indisponivel(pid(s))
     mud = []
 
-    def candidato(faixa, papel):
-        """Melhor posição (índice na ordem) dentro da faixa para cobrir o papel."""
-        cands = [i for i in faixa if livre(ordem[i])]
-        if not cands:
-            return None
-        pos = lambda i: posicao(pid(ordem[i])) or ''
-        if papel == 'GL':
-            gl = [i for i in cands if pos(i) == 'GL']
-            return gl[0] if gl else None
-        for teste in (lambda i: pos(i) == papel,
-                      lambda i: GRUPO.get(pos(i)) == GRUPO.get(papel),
-                      lambda i: pos(i) != 'GL'):
-            ok = [i for i in cands if teste(i)]
-            if ok:
-                return ok[0]
+    def nota(i, papel):
+        """Quanto o jogador da posição i da ordem serve para o papel (menor = melhor; None = não serve)."""
+        p = pid(ordem[i])
+        pos = posicao(p) or ''
+        apt = (aptidao(p) if aptidao else None) or {}
+        if papel == 'GL' or pos == 'GL':          # goleiro só no gol, e o gol só com goleiro
+            return 0 if papel == pos == 'GL' else None
+        if pos == papel:
+            return 0
+        if apt.get(papel):                        # posição secundária na ficha do jogador
+            return 1 if apt[papel] >= 2 else 1.5
+        viz = PROXIMA.get(papel) or []
+        if pos in viz:
+            return 2 + viz.index(pos)
         return None
+
+    def candidato(faixa, papel, reserva=False):
+        """Melhor posição (índice na ordem) dentro das faixas para cobrir o papel: mesma posição, depois a
+        posição secundária da ficha, depois a vizinha mais parecida (zagueiro → volante, atacante → ponta...).
+        Quem está no banco tem uma pequena preferência sobre quem está fora dos relacionados."""
+        melhor = None
+        for peso, fx in faixa:
+            for i in fx:
+                if not livre(ordem[i]):
+                    continue
+                n = nota(i, papel)
+                if n is None:
+                    continue
+                n += peso
+                if melhor is None or n < melhor[0]:
+                    melhor = (n, i)
+        return melhor[1] if melhor else None
 
     banco = range(N_TIT, N_TIT + N_RES)
     fora = range(N_TIT + N_RES, TAM)
-    # 1) titulares
-    for i in range(N_TIT):
+    # 1) titulares. 4.46: primeiro desfaz goleiro jogando na linha (ou jogador de linha no gol), que versões
+    # antigas do app chegaram a montar; depois troca os indisponíveis.
+    papel_de = lambda i: (form[i]['papel'] if form else None) or posicao(pid(ordem[i])) or ''
+    trocado = lambda i: form and pid(ordem[i]) is not None and not deve_sair(pid(ordem[i])) and \
+        ((posicao(pid(ordem[i])) == 'GL') != (papel_de(i) == 'GL'))
+    for i in [k for k in range(N_TIT) if trocado(k)] + [k for k in range(N_TIT) if not trocado(k)]:
         s = ordem[i]
-        if pid(s) is None or not deve_sair(pid(s)):
+        if pid(s) is None:
             continue
-        papel = (form[i]['papel'] if form else None) or posicao(pid(s)) or ''
-        j = candidato(banco, papel)
+        errado = trocado(i)
+        if not errado and not deve_sair(pid(s)):
+            continue
+        papel = papel_de(i)
+        j = candidato(((0, banco), (0.6, fora)), papel)
         if j is None:
-            j = candidato(fora, papel)
-        if j is None:
-            mud.append(f'sem substituto para {_n(posicao, pid(s))}')
+            if not errado:
+                mud.append(('sem', None, pid(s), indisponivel(pid(s))))
             continue
         ordem[i], ordem[j] = ordem[j], ordem[i]
-        mud.append(('entra', pid(ordem[i]), pid(ordem[j]), indisponivel(pid(ordem[j]))))
+        mud.append(('entra', pid(ordem[i]), pid(ordem[j]),
+                    indisponivel(pid(ordem[j])) or ({'motivo': 'fora de posição'} if errado else None)))
     # 2) reservas
     for i in banco:
         s = ordem[i]
-        if pid(s) is None or not deve_sair(pid(s)):
+        if pid(s) is None or not deve_sair(pid(s)) or not indisponivel(pid(s)):
             continue
         papel = posicao(pid(s)) or ''
-        j = candidato(fora, 'GL') if papel == 'GL' else None
-        if j is None:
-            cands = [k for k in fora if livre(ordem[k])]
+        j = candidato(((0, fora),), papel) if papel else None
+        if j is None and papel != 'GL':           # banco: qualquer jogador de linha serve, nunca goleiro no lugar
+            cands = [k for k in fora if livre(ordem[k]) and (posicao(pid(ordem[k])) or '') != 'GL']
             j = cands[0] if cands else None
         if j is None:
             continue
@@ -214,6 +255,20 @@ def ajustar(esc, indisponivel, posicao, sair=None):
     vaz = [s for s in resto if pid(s) is None]
     ordem[N_TIT + N_RES:] = disp + ind + vaz
     return ordem, mud
+
+
+def goleiro_trocado(esc, posicao):
+    """4.46: titulares com goleiro na linha ou jogador de linha no gol (ids)."""
+    form, vg = esc.get('formacao'), esc['vagas']
+    if not form:
+        return []
+    out = []
+    for i in range(N_TIT):
+        s = esc['ordem'][i]
+        p = vg[s] if 0 <= s < len(vg) else None
+        if p is not None and (posicao(p) == 'GL') != ((form[i].get('papel') or '') == 'GL'):
+            out.append(p)
+    return out
 
 
 def _n(posicao, pid):
