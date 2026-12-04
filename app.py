@@ -10,7 +10,7 @@ from core import marketing, ingame, cena, imprensa, tecnico, estudio, savedata, 
 from core import rivais, vestiario, estrutura, diretoria, retro, tecnico_carreira, ranking, medico, aovivo, sumulas
 from core import assessor, dirigentes, diretor, presidente, escalacao, posicao, copia_remota, mercado
 from core import jogovivo, imprensa_jogadores, janela_pes, backup_jogo
-from core import mundo_vivo, mecanicas, piloto, negocios_ml, vozes
+from core import mundo_vivo, mecanicas, piloto, negocios_ml, vozes, card_pes
 from core import comissao, gestao_elenco, clube_eventos, premios, matchday, cidades, tribunal, dossie, fadiga, forca, bilheteria, museu, olheiros, financas_clubes, conselho
 from core.logos import LogoBank
 
@@ -1126,6 +1126,7 @@ class App:
             with LOCK:
                 self.vivo_leitura()
                 self.avisos_gravar()
+                self.cards_auxiliar()
                 self.lista_venda_sincronizar()
         except Exception:
             log(traceback.format_exc())
@@ -1736,6 +1737,95 @@ class App:
                 de = str(x.get('de') or x.get('empresa') or '').split(' · ')[0]
                 L.append(f"• {de}: {x.get('assunto') or ''}")
         return '\n'.join(L)
+
+    # 4.47: card do auxiliar por cima do PES (core/card_pes.py) sugerindo trocar quem está sem fôlego
+    def _card_escrever(self, card):
+        card = {'criado': time.time(), 'segundos': 7, 'titulo': 'Auxiliar técnico', **card}
+        card['id'] = f"{card['criado']:.3f}|{card.get('pid')}"
+        if card.get('pid'):
+            try:
+                foto_jogador(card['pid'])
+                f = os.path.join(DATA, 'fotos', f"{card['pid']}.png")
+                card['foto'] = f if os.path.exists(f) else None
+            except Exception:
+                card['foto'] = None
+        tmp = os.path.join(DATA, 'card_pes.json.tmp')
+        with open(tmp, 'w', encoding='utf-8') as f:
+            json.dump(card, f, ensure_ascii=False)
+        for _ in range(5):
+            try:
+                os.replace(tmp, os.path.join(DATA, 'card_pes.json'))
+                break
+            except PermissionError:
+                time.sleep(0.1)
+        self.card_processo()
+
+    def card_processo(self):
+        """Mantém aberto o processo que desenha o card (reabre se fechou, no máximo 1 vez por minuto)."""
+        if os.name != 'nt' or not CFG.get('card_auxiliar', True):
+            return
+        p = getattr(self, '_card_proc', None)
+        if p is not None and p.poll() is None:
+            return
+        if time.time() - getattr(self, '_card_tent', 0) < 60:
+            return
+        self._card_tent = time.time()
+        self._card_proc = card_pes.iniciar(DATA, log)
+
+    def cards_auxiliar(self):
+        """Durante a partida: o auxiliar sugere trocar quem está sem fôlego ou com risco de lesão (energia de verdade
+        do jogo + risco do departamento físico). Um card por vez, a cada 25 s no mínimo; o mesmo jogador só volta a
+        aparecer se cair mais 15 pontos."""
+        if not CFG.get('card_auxiliar', True) or not self.partida_ao_vivo():
+            return
+        st = self.state or {}
+        ev = self.aovivo.estado()
+        meu = self.tid()
+        if not meu or meu not in (ev.get('casa'), ev.get('fora')):
+            return
+        if (ev.get('minuto') or 0) >= 88:
+            return
+        lado_meu = 'casa' if ev.get('casa') == meu else 'fora'
+        chave = f"{st.get('data')}|{ev.get('casa')}|{ev.get('fora')}"
+        C = st.get('cards_partida') or {}
+        if C.get('chave') != chave:
+            C = {'chave': chave, 'avisados': {}, 'ult': 0}
+            st['cards_partida'] = C
+        if time.time() - C.get('ult', 0) < 25:
+            return
+        campo = self.energia_em_campo(lado_meu)
+        if not campo:
+            return
+        antes = ((st.get('fadiga') or {}).get('antes')) or {}
+        snap = antes[max(antes)] if antes else {}
+        el = {j['id']: j for j in self.elenco or []}
+        cand = []
+        for e, pid in campo:
+            if (el.get(pid) or {}).get('pos') == 'GL':
+                continue
+            nivel = (snap.get(str(pid)) or {}).get('nivel') if isinstance(snap.get(str(pid)), dict) else None
+            limite = 65 if nivel == 'vermelho' else 60 if nivel == 'amarelo' else 52
+            ja = C['avisados'].get(str(pid))
+            if e > limite or (ja is not None and e > ja - 15):
+                continue
+            cand.append((e - (12 if nivel == 'vermelho' else 6 if nivel == 'amarelo' else 0), e, pid, nivel))
+        if not cand:
+            return
+        _, e, pid, nivel = min(cand)
+        if nivel == 'vermelho':
+            txt = f'Energia {e}% e risco alto de lesão: sugiro trocar agora.'
+        elif nivel == 'amarelo':
+            txt = f'Energia {e}% e já vinha desgastado: melhor poupar.'
+        elif e <= 35:
+            txt = f'Energia {e}%: está no limite, troque já.'
+        else:
+            txt = f'Energia {e}%: perdendo o fôlego, pense na troca.'
+        C['avisados'][str(pid)] = e
+        C['ult'] = time.time()
+        nome = (el.get(pid) or {}).get('nome') or self._nome(pid)
+        self._card_escrever({'pid': pid, 'nome': nome, 'texto': txt, 'energia': e,
+                             'lado': 'esq' if lado_meu == 'casa' else 'dir'})
+        log('card do auxiliar:', nome, txt)
 
     def avisos_gravar(self):
         pj = CFG.get('pasta_jogo')
@@ -5202,6 +5292,13 @@ class H(BaseHTTPRequestHandler):
                         return self.send(400, {'erro': 'Só dá para cancelar lesão por desgaste criada pelo app.'})
                     ev_.remove(alvo)
                     A.persist(); return self.send(200, {'ok': True})
+                if u.path == '/api/card/teste':     # 4.47: mostra um card de exemplo por cima do PES
+                    tit = ((A.escalacao_view() or {}).get('titulares') or [])
+                    j = next((x for x in tit if x.get('pos') != 'GL'), None) or {}
+                    lado = 'dir' if body.get('lado') == 'dir' else 'esq'
+                    A._card_escrever({'pid': j.get('id'), 'nome': j.get('nome') or 'Jogador', 'energia': 48,
+                                      'texto': 'Energia 48%: perdendo o fôlego, pense na troca. (teste)', 'lado': lado})
+                    return self.send(200, {'ok': True, 'aberto': bool(janela_pes._janela(*janela_pes._api())) if os.name == 'nt' else False})
                 if u.path == '/api/planos':
                     P = A.state.setdefault('planos_salvos', [])
                     if body.get('acao') == 'apagar':
@@ -5572,6 +5669,10 @@ def main():
     janela_pes.preparar(DATA)
     if not CFG.get('backup_ultimate'):
         threading.Thread(target=lambda: (time.sleep(25), fazer_backup_jogo()), daemon=True).start()   # 4.36: uma vez
+    try:
+        A.card_processo()                     # 4.47: card do auxiliar por cima do PES
+    except Exception:
+        log(traceback.format_exc())
     if os.name == 'nt' and CFG.get('pes_sem_borda') and CFG.get('pes_sem_borda_admin'):
         try:
             janela_pes.iniciar_ajudante(DATA)

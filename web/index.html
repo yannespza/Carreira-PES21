@@ -1027,6 +1027,7 @@ const anos=n=>n+' temporada'+(n>1?'s':'');
 
 function toast(t,err){const e=$('toast');e.textContent=t;e.className='toast'+(err?' err':'');e.style.display='block';e.title='Clique para fechar';e.onclick=()=>{e.style.display='none'};clearTimeout(e._t);e._t=setTimeout(()=>e.style.display='none',Math.min(9000,3000+t.length*35))}
 // 4.45: o aviso some no clique, sem esperar o app (antes esperava o servidor e a tela inteira recarregar)
+async function cardTeste(lado){try{const r=await api('/api/card/teste',{lado});toast(r.aberto?'Card enviado: olhe o canto de baixo do PES.':'Abra o PES (em janela sem borda) para ver o card.')}catch(e){}}
 function avisoOk(b){const ban=b.closest('.banner');if(ban)ban.remove();if(S.status)S.status.aviso=null;api('/api/aviso/ok',{}).then(()=>load(false)).catch(()=>{})}
 async function api(path,body){
   const r=await fetch(path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});
@@ -1106,6 +1107,8 @@ function rSistema(){const el=$('sisBox');if(!el||!SIS)return;const G=SIS.gravaca
    return `<div class="box"><h3>Jogo aberto <small>aplicar sem recarregar a carreira</small></h3>
    <div class="sislin"><span><i class="dot ${est[0]}"></i><b>${est[1]}</b></span>${V.fila?`<small>${V.fila} na fila</small>`:''}</div>${V.data_jogo?`<div style="font-size:12px;color:var(--mut)">📅 Data lida do jogo: <b>${dt(V.data_jogo)}</b> <small>(${esc(V.datas_jogo||'')})</small></div>`:''}
    <p style="font-size:13px;color:var(--mut);margin-top:8px">${est[2]}</p>
+   <div style="margin-top:10px;font-size:13px">🧑‍💼 <b>Card do auxiliar na partida:</b> quando alguém do nosso time em campo fica sem fôlego (ou com risco de lesão), aparece por 7 s um card com foto, nome e energia, no canto do HUD do nosso time. Com o PES aberto, teste a posição:
+     <button class="ghost" onclick="cardTeste('esq')">Testar (jogando em casa)</button> <button class="ghost" onclick="cardTeste('dir')">Testar (fora)</button></div>
    <details style="margin-top:8px"><summary style="cursor:pointer;font-size:13px"><b>O que cada coisa pede no PES</b></summary>
    <div style="font-size:13px;line-height:1.5;margin-top:6px">
    <p style="margin:4px 0">⚡ <b>Na hora, com a carreira aberta</b> (selo verde): moral, dinheiro, lesões, energia, escalação, formação, capitão e batedores. Pode seguir jogando e salvar normalmente.</p>

@@ -1283,3 +1283,14 @@ VERSÃO 4.46.1 · planos salvos sem jogador fora de posição
   reserva) caía no ataque. Agora cada jogador volta para a vaga dele no plano, e só a vaga de quem falta recebe
   um substituto da mesma posição (ou da mais parecida). Goleiro só no gol. A mensagem diz quem entrou em qual vaga.
 - Os planos guardam também as vagas vazias do banco, para nada mudar de lugar.
+
+VERSÃO 4.47.0 · card do auxiliar durante a partida
+- Durante o jogo, quando alguém do nosso time em campo fica sem fôlego, aparece por 7 segundos um card pequeno
+  do auxiliar técnico com a foto, o nome, a energia e a sugestão ("perdendo o fôlego, pense na troca", "está no
+  limite, troque já", "risco alto de lesão: sugiro trocar agora"). Fica no canto de baixo do lado do nosso time
+  (esquerda jogando em casa, direita fora), acima da barrinha com o nome do jogador.
+- Regras: energia de verdade do jogo; avisa com 52% ou menos; quem está com risco de lesão no departamento físico
+  avisa antes (60% amarelo, 65% vermelho). Goleiro não entra. Um card a cada 25 segundos no mínimo, e o mesmo
+  jogador só aparece de novo se cair mais 15 pontos. Depois dos 88 minutos não aparece.
+- O card não pega o foco do jogo e o clique passa por ele. Precisa do PES em modo janela sem borda (como já está).
+- Sistema > Jogo aberto: botões "Testar" para ver a posição do card com o PES aberto.
