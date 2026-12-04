@@ -1134,3 +1134,8 @@ VERSÃO 4.38.1 · jogador convocado
 VERSÃO 4.38.2 · aviso do negócio gravado também nas mensagens
 - Quando o app grava uma compra ou empréstimo no save, o diretor manda uma mensagem (Mídia > Mensagens), além do aviso
   no topo da tela, e a lista de Chegadas no Mercado mostra "💾 no save: chega em ...".
+
+VERSÃO 4.38.3 · menos peso durante a partida
+- Durante o jogo o módulo do app no Sider fica quieto: não lê mais a tabela de todos os jogadores, não procura a data
+  nem aplica pedidos (essas leituras pesadas podiam dar travadinhas). Só anota os gols e os jogadores em campo.
+- O app também não pede leituras pesadas ao jogo enquanto a partida está em andamento.

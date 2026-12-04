@@ -2362,8 +2362,8 @@ class App:
     def todos_jogo_atualizar(self, e, pasta):
         """4.21: tabela de TODOS os jogadores do Master League lida da memória (valor de mercado, clube atual,
         contrato, salário, lesão e listas). Pede uma leitura por save novo (ou a cada 15 min) e recarrega o arquivo."""
-        if not e.get('todos'):
-            return
+        if not e.get('todos') or self.partida_ao_vivo():
+            return                       # 4.38.3: nada de leitura pesada no meio do jogo
         car = self.career
         chave = (car.path, car.mtime) if car else None
         if getattr(self, '_todos_pedido', None) != chave or time.time() - getattr(self, '_todos_t', 0) > 300:

@@ -22,7 +22,7 @@ LUA = r'''-- AppCarreiraJogo.lua (App de Carreira PES 21): leva ao jogo ABERTO o
 -- quando o jogo lê o orçamento (menu de Negociações, uma vez por sessão).
 -- Jogadores: registro de 0x17C B na memória (Cheat Table do xAranaktu); acha pelo par "nº de registro + id";
 -- seta em id+0x117 (bits 0-2), dias de lesão em id+0x118.
-local m = { version = "0.15" }
+local m = { version = "0.16" }
 local HOOK = "\x8B\x87\xF4\xCB\x6E\x01\x89\x45\xC4\x48\x8D\x55\xC4\x48\x8D\x4D\xD0"
 local TAM = __TAM__
 local ORC, ORC2 = 0x16ECBF4, 0x16ECC04
@@ -664,6 +664,7 @@ function m.display_frame(ctx)
         if st then
             gols_vivo(st)
             local rel = (st.period or 0) * 10000 + (st.clock_minutes or 0) * 60 + (st.clock_seconds or 0)
+            if rel ~= partida.rel_vivo then partida.rel_vivo, partida.mov = rel, quadro end
             if quadro - partida.quadro >= 900 and rel ~= partida.rel then
                 partida.quadro, partida.rel = quadro, rel
                 despejar(st)
@@ -671,6 +672,12 @@ function m.display_frame(ctx)
         end
     end
     if quadro % 120 ~= 0 then return end
+    -- 0.16: durante a partida (relógio andando nos últimos ~20 s) o módulo fica quieto: nada de varrer a memória,
+    -- ler a tabela de todos os jogadores ou aplicar pedidos (cada uma dessas tarefas pode dar uma travadinha)
+    if partida and partida.mov and quadro - partida.mov < 1200 then
+        if quadro % 600 == 0 then sinal(base()) end
+        return
+    end
     if menu then
         -- o jogo leu o orçamento (menu de Negociações) depois de voltar ao menu: carreira carregada
         if data_addr and hook_valor() ~= menu_ref then carreira_aberta("Negociações") end
