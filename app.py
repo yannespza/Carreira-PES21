@@ -2738,7 +2738,14 @@ class App:
         # liberada) volta para a fila se o jogador AINDA está no nosso elenco no save e o jogo não tem negócio com ele
         # (ou seja: ninguém fez no PES). Uma vez só por empréstimo.
         no_elenco = {x['id'] for x in self.elenco or []}
-        cand = [e for e in g['emprestimos'] if e['status'] in ('acertado', 'pronta') and not e.get('reaberto')
+        # 4.39.2: empréstimo gravado no save e o jogador já saiu do nosso elenco no jogo → emprestado
+        for e in g['emprestimos']:
+            if e['status'] in ('acertado', 'pronta') and (e.get('no_jogo') or {}).get('gravado') and no_elenco \
+                    and e['id'] not in no_elenco:
+                e['status'] = 'emprestado'
+                e['saiu'] = st['data']
+                log('empréstimo confirmado no save (saiu do elenco):', e['nome'])
+        cand =[e for e in g['emprestimos'] if e['status'] in ('acertado', 'pronta') and not e.get('reaberto')
                 and ((e.get('no_jogo') or {}).get('antigo') or ((e.get('no_jogo') or {}).get('manual')
                                                                  and not e['no_jogo'].get('motivo')))
                 and e['id'] in no_elenco]

@@ -1159,3 +1159,7 @@ VERSÃO 4.39.1 · empréstimos que ficaram esperando
   ficavam parados em "aguardando gravação no save". Agora, se o jogador ainda está no nosso elenco e o PES não tem
   negócio com ele, o app grava o empréstimo no save sozinho (Kauan Lima e Igão).
 - A data de saída segue a janela do jogo: com a janela aberta, ele sai no dia seguinte; fora dela, na abertura.
+
+VERSÃO 4.39.2 · empréstimo concluído
+- Empréstimo já gravado no save aparece como "💾 gravado no save · sai em …" (antes dizia também "aguardando gravação").
+- Quando o jogador sai do nosso elenco no jogo, o app passa o empréstimo para "emprestado".
