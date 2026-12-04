@@ -1229,3 +1229,11 @@ VERSÃO 4.42.4 · coletiva e avisos
   transferências."...). Antes quase todo aviso aparecia como "Dinheiro no save.".
 - Moral/lesão levadas ao jogo com o PES fechado ou no menu: o aviso diz que já vale ao carregar a carreira (não pede
   mais para recarregar).
+
+VERSÃO 4.43.0 · experimento dos lances (precisa reabrir o PES)
+- O narrador do patch (MultiNarrador) só escolhe QUAL narrador o jogo usa em cada campeonato; quem decide falar
+  de defesa, trave ou gol é o próprio PES. Por isso o app não consegue "ouvir" os lances por ele.
+- Novo experimento (só leitura, não mexe em nada no jogo): durante a partida o módulo do app guarda cópias dos
+  dados dos dois times em partida_lances.bin (pasta GOGOSZ\AppCarreira). Com uma foto da tela de estatísticas
+  no fim do jogo (finalizações, chutes no gol, defesas) dá para achar onde o jogo conta esses lances e depois
+  fazer a torcida reagir a chutes perigosos e defesas durante o jogo.

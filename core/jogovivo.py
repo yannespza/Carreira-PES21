@@ -22,7 +22,7 @@ LUA = r'''-- AppCarreiraJogo.lua (App de Carreira PES 21): leva ao jogo ABERTO o
 -- quando o jogo lê o orçamento (menu de Negociações, uma vez por sessão).
 -- Jogadores: registro de 0x17C B na memória (Cheat Table do xAranaktu); acha pelo par "nº de registro + id";
 -- seta em id+0x117 (bits 0-2), dias de lesão em id+0x118.
-local m = { version = "0.18" }
+local m = { version = "0.19" }
 local HOOK = "\x8B\x87\xF4\xCB\x6E\x01\x89\x45\xC4\x48\x8D\x55\xC4\x48\x8D\x4D\xD0"
 local TAM = __TAM__
 local ORC, ORC2 = 0x16ECBF4, 0x16ECC04
@@ -638,6 +638,27 @@ end
 -- (vaga = índice). No jogador: +0x8D energia % (cai durante o tempo, sobe um pouco no intervalo), +0x118 id,
 -- +0x120 = 1 entrou ou saiu por substituição. A ordem do cabeçalho muda a cada troca: posições 0-10 = em campo.
 local TAM_TIME = 0xA8 + 40 * 0x128
+-- 0.19: EXPERIMENTO DOS LANCES (só leitura). Procura onde o jogo conta chutes, chutes no gol e defesas durante a
+-- partida (por time ou por jogador). A cada leitura da energia guarda uma cópia dos dois blocos de time e do
+-- começo da raiz em partida_lances.bin; no fim, a foto da tela de estatísticas diz quais números procurar.
+-- Registro: "PL" | u8 tipo (0 raiz, 1 casa, 2 fora) | u8 periodo | u16 minuto | u16 segundo | u32 hora | u32 tamanho | bytes
+local LANCES_MAX = 260
+local function lances_foto(raiz, st)
+    if not partida then return end
+    partida.fotos = partida.fotos or 0
+    if partida.fotos >= LANCES_MAX then return end
+    partida.fotos = partida.fotos + 1
+    local f = io.open(PASTA .. "partida_lances.bin", partida.fotos == 1 and "wb" or "ab")
+    if not f then return end
+    local function grava(tipo, a, n)
+        if not (a and legivel(a, n)) then return end
+        f:write("PL", string.char(tipo, (st.period or 0) % 256), memory.pack("u16", st.clock_minutes or 0),
+            memory.pack("u16", st.clock_seconds or 0), memory.pack("u32", tonumber(agora()) or 0), memory.pack("u32", n), memory.read(a, n))
+    end
+    grava(0, raiz, 0x2800)
+    for lado = 0, 1 do grava(1 + lado, ptr(raiz + (0xA3 + lado) * 40), TAM_TIME + 0x400) end
+    f:close()
+end
 local function energia_partida(st)
     local e = exe_base()
     local raiz = e and ptr(e + 0x36F3DC8)
@@ -662,6 +683,7 @@ local function energia_partida(st)
         end
     end
     if #L > 1 then escrever("energia_partida.txt", table.concat(L, "\n") .. "\n") end
+    lances_foto(raiz, st)
 end
 
 function m.display_frame(ctx)
