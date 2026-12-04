@@ -1197,3 +1197,9 @@ VERSÃO 4.42.0 · lista de transferências pelo app (em teste)
   no menu principal ou fechado. Ao carregar a carreira, o jogador aparece na lista do PES e os clubes do jogo podem
   fazer propostas. Quem você listou direto no PES o app não tira.
 - Como toda gravação nova, vale só no espaço de teste até você apertar "A lista de transferências funcionou no jogo".
+
+VERSÃO 4.42.1 · PES sem borda depois de o app reiniciar
+- Quando o app reiniciava (atualização automática ou botão ⏻), ele via o ajudante do app anterior ainda ativo por
+  alguns segundos, achava que estava tudo certo e não pedia a permissão do Windows de novo. O ajudante antigo fechava
+  junto com o app velho e o PES ficava com borda. Agora o app só confia no ajudante que ele mesmo abriu, então a
+  pergunta de permissão do Windows aparece sempre que for preciso.

@@ -233,12 +233,15 @@ def _status_arq(pasta_data):
 
 
 def _ajudante_vivo():
+    """Ajudante rodando E vigiando ESTE app. 4.42.1: depois de o app reiniciar (atualização ou ⏻), o ajudante do
+    app anterior ainda escreve o arquivo por alguns segundos antes de fechar junto com ele; sem conferir de quem ele
+    é, o app novo achava que já havia ajudante, não abria outro e a janela ficava com borda."""
     if not _STATUS:
         return False
     try:
         import json
         st = json.load(open(_STATUS, encoding='utf-8'))
-        return time.time() - st.get('hora', 0) < 15
+        return time.time() - st.get('hora', 0) < 15 and int(st.get('pai') or 0) == os.getpid()
     except Exception:
         return False
 
@@ -249,7 +252,7 @@ def ajudante_estado():
     try:
         import json
         st = json.load(open(_STATUS, encoding='utf-8'))
-        st['vivo'] = time.time() - st.get('hora', 0) < 15
+        st['vivo'] = time.time() - st.get('hora', 0) < 15 and int(st.get('pai') or 0) == os.getpid()
         return st
     except Exception:
         return {}
@@ -308,7 +311,7 @@ def _ajudante(pid_pai, pasta_data):
         except Exception as e:
             ultimo = {'erro': str(e)}
         try:
-            json.dump({'hora': time.time(), **(ultimo or {})}, open(arq, 'w', encoding='utf-8'))
+            json.dump({'hora': time.time(), 'pai': int(pid_pai), **(ultimo or {})}, open(arq, 'w', encoding='utf-8'))
         except Exception:
             pass
         time.sleep(3)
