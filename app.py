@@ -542,7 +542,7 @@ class App:
             if v.get('pronto'):
                 s = {'cor': 'verde', 'texto': 'PES aberto · o app aplica na hora'}
             elif v.get('aberto'):
-                s = {'cor': 'ambar', 'texto': 'PES aberto · abra Negociações uma vez para o app aplicar na hora'}
+                s = {'cor': 'ambar', 'texto': 'PES aberto · carregue a carreira: o app acha ela na memória sozinho'}
             else:
                 s = {'cor': 'ambar', 'texto': 'Jogo aberto · o que o app gravar vale ao recarregar a carreira'}
             aberto = True

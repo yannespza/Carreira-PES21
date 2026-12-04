@@ -1143,3 +1143,7 @@ VERSÃO 4.38.3 · menos peso durante a partida
 VERSÃO 4.38.4 · leitura dos jogadores em campo corrigida
 - No teste de 03/12 a gravação dos jogadores em campo ficou vazia por um erro na leitura dos endereços. Corrigido.
   (Os autores dos gols já vinham certos pelo módulo da partida ao vivo.)
+
+VERSÃO 4.38.5 · textos
+- Não é mais preciso abrir o menu Negociações: desde a 4.19 o app acha a carreira na memória sozinho, depois que ela é
+  carregada. Os avisos antigos que pediam isso foram trocados.

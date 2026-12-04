@@ -695,7 +695,7 @@ function m.display_frame(ctx)
     -- memória enquanto o PES ainda está abrindo podia pegar uma região sendo liberada
     if not base() and quadro >= 3600 and quadro % 600 == 0 then achar_base() end
     local b = base()
-    if b and situacao == "esperando o menu de Negociações" then
+    if b and situacao == "procurando a carreira" then
         situacao = "pronto"
         sinal(b)
         log("AppCarreiraJogo: Master League achado na memória (" .. memory.hex(b) .. ")")
@@ -717,7 +717,7 @@ end
 function m.overlay_on(ctx)
     local b = base()
     return "App Carreira · jogo aberto " .. m.version .. "\nMaster League na memória: " ..
-        (b and memory.hex(b) or "abra o menu de Negociações uma vez") .. "\nSituação: " .. situacao ..
+        (b and memory.hex(b) or "procurando (carregue a carreira; leva até 1 min)") .. "\nSituação: " .. situacao ..
         (menu and "\nMenu principal: o app pode gravar o save" or "") ..
         (partida and ("\nPartida: " .. partida.dumps .. " leituras, placar " .. partida.placar) or "")
 end
@@ -750,8 +750,8 @@ function m.init(ctx)
         local volta = hook_addr + 17
         memory.write(cave, "\x48\x89\x3D\x29\x00\x00\x00" .. HOOK .. "\xFF\x25\x00\x00\x00\x00" .. memory.pack("u64", volta))
         memory.write(hook_addr, "\xFF\x25\x00\x00\x00\x00" .. memory.pack("u64", cave) .. "\x90\x90\x90")
-        situacao = "esperando o menu de Negociações"
-        log("AppCarreiraJogo " .. m.version .. ": pronto (abra o menu de Negociações uma vez)")
+        situacao = "procurando a carreira"
+        log("AppCarreiraJogo " .. m.version .. ": pronto")
     end
     ctx.register("display_frame", m.display_frame)
     ctx.register("overlay_on", m.overlay_on)
