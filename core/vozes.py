@@ -498,3 +498,117 @@ def migrar(state, clube):
         v = {'clube': clube, 'CLUBE': clube.upper(), 'empresa': p.get('empresa', ''),
              'tecnico': state.get('cfg_tecnico') or 'o técnico', 'jogador': p.get('jogador') or rnd.choice(el)}
         p['respostas'] = oficiais + respostas(tema, mem, rnd, p.get('autor'), perfis, v, len(p.get('respostas', [])) - len(oficiais))
+
+
+# ---------------- 4.39.3: gols ao vivo (cada gol com cara própria) ----------------
+# {quem} autor, {placar} nosso x deles, {min} minuto, {clube}, {adv}, {n} gols dele no jogo, {dif} vantagem
+GOL_NARRA = {
+    'nosso': L("""⏱️ {min}' · GOL DO {CLUBE}! {quem} marca e é {placar}|{min}' GOOOL! {quem} balança a rede: {placar}|
+⚽ {min}' — {quem}! {clube} {placar} {adv}|{min}' Bola na rede! {quem} faz e o placar vai a {placar}|
+GOL! {quem}, aos {min}'. {placar} no placar|{min}' É do {clube}! {quem} deixa o dele: {placar}"""),
+    'nosso_sem': L("""⏱️ {min}' · GOL DO {CLUBE}! {placar}|{min}' GOOOL! {clube} {placar} {adv}|⚽ {min}' Bola na rede: {placar}|
+GOL DO {CLUBE} aos {min}'! {placar}"""),
+    'sofrido': L("""⏱️ {min}' · Gol do {adv}. {placar}|{min}' O {adv} marca: {placar}|⚽ {min}' — {adv} faz. Placar: {placar}|
+{min}' Gol adversário. {clube} {placar} {adv}"""),
+}
+
+GOL_TORCIDA = {
+    'abre': L("""SAIU O PRIMEIRO! {quem} abriu a porteira 🔥|{quem} destravou o jogo, agora é só administrar|
+GOOOL! era isso que faltava|que alívio, saiu o gol|{quem}!!! sabia que ia ser ele|abriu o placar, agora vamo pra cima|
+1 a 0 e eu já tô rouco|tava travado e o {quem} resolveu|primeiro gol saiu, agora não pode recuar"""),
+    'amplia': L("""{placar}!! agora sim, respira torcedor|{quem} de novo matando o jogo|ampliou! agora é festa|
+mais um!! {clube} não tira o pé|{placar} e o {adv} não viu a cor da bola|essa vantagem já dá pra relaxar um pouquinho|
+{quem} tá impossível hoje|segue o baile, {placar}|gol bonito demais, repete aí na TV"""),
+    'goleada': L("""{placar}?? alguém para esse time kkkkk|já perdi a conta, é goleada|{placar}, chama o VAR pra ver se é real|
+coitado do goleiro do {adv} 😂|{quem} também quis deixar o dele|tá virando treino isso aí|{placar} e o time continua com fome|
+liguem pro {adv}, avisem que o jogo é de futebol|esse placar vai pro museu|não tira o pé não, quero ver o saldo|
+até o {quem} marcou, dia histórico|{placar}, vou guardar print disso"""),
+    'empata': L("""EMPATOU! agora vira, {clube}|{quem} salvou a gente, bora buscar a virada|deixou tudo igual, {placar}|
+EMPATAAA! o time não desistiu|{quem}!! não dá pra entregar esse jogo|tudo igual, agora é pra cima deles"""),
+    'vira': L("""VIRAAAAADA! 🔥🔥🔥|{quem} completou a virada, que jogo!!|tava perdendo e agora tá {placar}, futebol é lindo|
+VIROU! esse time tem raça|que virada, meu coração não aguenta|{quem} é decisivo demais"""),
+    'desempata': L("""voltou a ficar na frente! {placar}|{quem} desempata, agora segura|{placar}, não pode vacilar de novo|
+na frente de novo, {quem} decide"""),
+    'desconta': L("""diminuiu! ainda dá, {clube}|{quem} desconta, {placar}, vamo buscar|tem jogo ainda, {placar}|
+gol do {quem}, agora acredita|descontou, dá pra buscar o empate"""),
+    'doblete': L("""{quem} DE NOVO! dois gols dele hoje|doblete do {quem} 🔥|o {quem} tá endiabrado, já são dois|
+{quem} pediu música, dois gols|segundo do {quem}, que fase"""),
+    'hat': L("""HAT-TRICK DO {QUEM}!!! leva a bola pra casa 🎩|três gols do {quem}, monstro|{quem} fez três, alguém segura|
+hat-trick! {quem} jogo da vida|o {quem} não sai mais do time nunca"""),
+    'final': L("""NO FINAL!! QUE ISSO|{quem} aos {min}', tô sem unha|gol nos acréscimos é outro sabor|
+não desistiu até o fim, {placar}|{min}' e GOOOL, esse time é raçudo"""),
+    'sofre_abre': L("""saiu atrás, de novo|vacilou e tomou, {placar}|acorda, {clube}!|gol bobo, ninguém marcou|
+calma, tem jogo|tomamos o primeiro, agora tem que reagir"""),
+    'sofre_empate': L("""deixou empatar, inacreditável|tava ganhando e relaxou|empate do {adv}, {placar}, que vacilo|
+não pode tomar esse gol|eu sabia que ia sofrer quando recuou"""),
+    'sofre_virada': L("""virou?? não acredito|tava na frente e entregou|que apagão, {placar}|{tecnico} tem que mexer AGORA|
+de novo esse filme, sofrer a virada"""),
+    'sofre_amplia': L("""{placar}... tá difícil|pode desligar a TV|o time sumiu do jogo|ninguém marca ninguém|
+que vergonha, {placar}|não tá dando, {tecnico}"""),
+    'sofre_desempate': L("""tomou de novo, {placar}|tá na frente o {adv}, acorda|não pode dormir assim|{placar}, falta atenção"""),
+    'honra': L("""tomou o de honra, nem ligo kkk|deixa o {adv} comemorar o golzinho deles|{placar}, gol de honra, tranquilo|
+perdeu a chance do zero, mas tá ótimo|o goleiro vai ficar bravo, queria o jogo limpo"""),
+    'sofre_final': L("""no final?? não acredito|tomou nos acréscimos, que raiva|{min}' e toma gol, falta concentração|
+não segura um resultado, impressionante"""),
+}
+
+
+def post_gol(state, clube, adv, tecnico, nosso, gp, gc, minuto, quem, n_dele, esteve_atras, esteve_frente, rnd):
+    """Posts de um gol ao vivo: [(autor, texto, humor)]. Narração + 1 ou 2 torcedores, sem repetir frase."""
+    mem = Memoria(state)
+    try:
+        minv = int(minuto)
+    except (TypeError, ValueError):
+        minv = 0
+    v = {'quem': quem or 'o time', 'QUEM': (quem or 'time').upper(), 'placar': f'{gp} x {gc}', 'min': minuto or '?',
+         'clube': clube, 'CLUBE': clube.upper(), 'adv': adv or 'adversário', 'tecnico': tecnico or 'técnico',
+         'n': n_dele, 'dif': gp - gc}
+    out = []
+    narra = 'nosso' if nosso and quem else 'nosso_sem' if nosso else 'sofrido'
+    out.append(('@torcida_aovivo', mem.escolher('gol_narra_' + narra, GOL_NARRA[narra], rnd, v),
+                'euforia' if nosso else 'revolta'))
+    if nosso:
+        if quem and n_dele >= 3:
+            sit = 'hat'
+        elif quem and n_dele == 2 and rnd.random() < 0.7:
+            sit = 'doblete'
+        elif minv >= 85 and gp - gc <= 1:
+            sit = 'final'
+        elif gp == 1 and gc == 0:
+            sit = 'abre'
+        elif gp == gc:
+            sit = 'empata'
+        elif gp == gc + 1:
+            sit = 'vira' if esteve_atras else 'desempata'
+        elif gp < gc:
+            sit = 'desconta'
+        elif gp - gc >= 4:
+            sit = 'goleada'
+        else:
+            sit = 'amplia'
+    else:
+        if gp - gc >= 3:
+            sit = 'honra'
+        elif minv >= 85 and abs(gp - gc) <= 1:
+            sit = 'sofre_final'
+        elif gc == 1 and gp == 0:
+            sit = 'sofre_abre'
+        elif gp == gc:
+            sit = 'sofre_empate'
+        elif gc == gp + 1:
+            sit = 'sofre_virada' if esteve_frente else 'sofre_desempate'
+        elif gc > gp:
+            sit = 'sofre_amplia'
+        else:
+            sit = 'honra'
+    perfis = torcedores(clube)
+    autores = rnd.sample(perfis[:38], 2)
+    qtd = 1 if (sit == 'goleada' and rnd.random() < 0.5) else 2
+    pool = GOL_TORCIDA[sit]
+    if not quem:
+        pool = [t for t in pool if '{quem}' not in t and '{QUEM}' not in t] or GOL_TORCIDA['amplia' if nosso else 'sofre_desempate']
+    for a in autores[:qtd]:
+        txt = mem.escolher('gol_' + sit, pool, rnd, v)
+        nome_1o = bool(quem) and txt.startswith(quem)
+        out.append((a[0], humanizar(txt, rnd, forte=not nome_1o), 'euforia' if nosso else 'revolta'))
+    return out

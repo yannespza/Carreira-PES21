@@ -1163,3 +1163,8 @@ VERSÃO 4.39.1 · empréstimos que ficaram esperando
 VERSÃO 4.39.2 · empréstimo concluído
 - Empréstimo já gravado no save aparece como "💾 gravado no save · sai em …" (antes dizia também "aguardando gravação").
 - Quando o jogador sai do nosso elenco no jogo, o app passa o empréstimo para "emprestado".
+
+VERSÃO 4.39.3 · redes sociais nos gols ao vivo
+- Cada gol agora gera uma narração diferente e de 1 a 2 torcedores reagindo, conforme o momento do jogo: abre o
+  placar, amplia, goleada, empate, virada, gol no fim, dois gols e hat-trick do mesmo jogador, gol sofrido, virada
+  sofrida, gol de honra do adversário. As frases não se repetem dentro do jogo.

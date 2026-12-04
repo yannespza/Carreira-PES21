@@ -10,7 +10,7 @@ from core import marketing, ingame, cena, imprensa, tecnico, estudio, savedata, 
 from core import rivais, vestiario, estrutura, diretoria, retro, tecnico_carreira, ranking, medico, aovivo, sumulas
 from core import assessor, dirigentes, diretor, presidente, escalacao, posicao, copia_remota, mercado
 from core import jogovivo, imprensa_jogadores, janela_pes, backup_jogo
-from core import mundo_vivo, mecanicas, piloto, negocios_ml
+from core import mundo_vivo, mecanicas, piloto, negocios_ml, vozes
 from core import comissao, gestao_elenco, clube_eventos, premios, matchday, cidades, tribunal, dossie, fadiga, forca, bilheteria, museu, olheiros, financas_clubes, conselho
 from core.logos import LogoBank
 
@@ -1532,11 +1532,31 @@ class App:
                 pl = e.get('placar') or dados.get('placar') or [0, 0]
                 gp, gc = (pl[0], pl[1]) if lado_meu == 'casa' else (pl[1], pl[0])
                 quem = (self.aovivo.jogadores.get(e.get('jogador_id')) or {}).get('nome') if e.get('jogador_id') else None
-                txt = (f"GOOOOL{' DO ' + quem.upper() if quem else ''}! {gp} x {gc} aos {e.get('minuto', '?')}'! VAMOOOS {self.clube().upper()}! 🔥" if nosso else
-                       f"Tomamos o gol aos {e.get('minuto', '?')}'. {gp} x {gc}. Acorda, time!")
-                m.setdefault('posts', []).append({'data': st.get('data'), 'autor': '@torcida_aovivo', 'texto': txt,
-                                                  'humor': 'euforia' if nosso else 'revolta', 'aovivo': True,
-                                                  'curtidas': 0, 'reposts': 0, 'respostas': []})
+                # 4.39.3: cada gol com texto próprio (situação do jogo, autor, minuto) e vários torcedores
+                adv_id = dados.get('fora') if lado_meu == 'casa' else dados.get('casa')
+                chave = f"{st.get('data')}|{adv_id}"
+                pj = st.get('aovivo_partida') or {}
+                if pj.get('chave') != chave:
+                    pj = {'chave': chave, 'gols': {}, 'atras': False, 'frente': False}
+                if nosso and quem:
+                    pj['gols'][quem] = pj['gols'].get(quem, 0) + 1
+                rnd = random.Random(f"gol|{chave}|{gp}|{gc}|{e.get('minuto')}")
+                try:
+                    posts = vozes.post_gol(st, self.clube(), self._nome_clube(adv_id), CFG.get('tecnico_nome'), nosso,
+                                           gp, gc, e.get('minuto', '?'), quem, pj['gols'].get(quem, 0) if quem else 0,
+                                           pj['atras'], pj['frente'], rnd)
+                except Exception:
+                    log(traceback.format_exc())
+                    posts = [('@torcida_aovivo', f"{e.get('minuto', '?')}' {gp} x {gc}", 'euforia' if nosso else 'revolta')]
+                pj['atras'] = pj['atras'] or gp < gc
+                pj['frente'] = pj['frente'] or gp > gc
+                st['aovivo_partida'] = pj
+                for autor, txt, humor in posts:
+                    m.setdefault('posts', []).append({'data': st.get('data'), 'autor': autor, 'texto': txt,
+                                                      'humor': humor, 'aovivo': True,
+                                                      'curtidas': rnd.randint(30, 4000) if autor != '@torcida_aovivo' else 0,
+                                                      'reposts': rnd.randint(1, 400) if autor != '@torcida_aovivo' else 0,
+                                                      'respostas': []})
             self.persist()
 
     # ----- 4.27: intervalo, fim e avisos dentro do jogo -----
