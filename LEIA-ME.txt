@@ -1294,3 +1294,9 @@ VERSÃO 4.47.0 · card do auxiliar durante a partida
   jogador só aparece de novo se cair mais 15 pontos. Depois dos 88 minutos não aparece.
 - O card não pega o foco do jogo e o clique passa por ele. Precisa do PES em modo janela sem borda (como já está).
 - Sistema > Jogo aberto: botões "Testar" para ver a posição do card com o PES aberto.
+
+VERSÃO 4.47.1 · card do auxiliar só nos casos graves
+- O card agora só aparece para quem o departamento físico já tinha marcado em VERMELHO antes do jogo (desgaste
+  acumulado dos jogos anteriores, risco alto de lesão), quando a energia dele cair a 65% ou menos.
+- Quem só cansou na partida, mas estava bem fisicamente, não gera aviso.
+- Cada jogador aparece no máximo uma vez por partida.

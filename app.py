@@ -1773,9 +1773,9 @@ class App:
         self._card_proc = card_pes.iniciar(DATA, log)
 
     def cards_auxiliar(self):
-        """Durante a partida: o auxiliar sugere trocar quem está sem fôlego ou com risco de lesão (energia de verdade
-        do jogo + risco do departamento físico). Um card por vez, a cada 25 s no mínimo; o mesmo jogador só volta a
-        aparecer se cair mais 15 pontos."""
+        """Durante a partida: o auxiliar sugere trocar quem chegou ao jogo com desgaste acumulado (risco VERMELHO no
+        departamento físico) quando a energia de verdade cai a 65% ou menos. Um card por jogador por partida e no
+        mínimo 25 s entre um card e outro."""
         if not CFG.get('card_auxiliar', True) or not self.partida_ao_vivo():
             return
         st = self.state or {}
@@ -1797,29 +1797,24 @@ class App:
         if not campo:
             return
         antes = ((st.get('fadiga') or {}).get('antes')) or {}
-        snap = antes[max(antes)] if antes else {}
+        snap = antes.get(st.get('data')) or (antes[max(antes)] if antes else {})
         el = {j['id']: j for j in self.elenco or []}
+        # 4.47.1 (pedido do usuário): só os casos graves. Entra quem o departamento físico já marcou em VERMELHO
+        # antes do jogo (desgaste acumulado dos jogos anteriores); cansaço só da partida não gera aviso.
+        # Cada jogador aparece uma vez por partida.
         cand = []
         for e, pid in campo:
-            if (el.get(pid) or {}).get('pos') == 'GL':
+            if (el.get(pid) or {}).get('pos') == 'GL' or str(pid) in C['avisados']:
                 continue
-            nivel = (snap.get(str(pid)) or {}).get('nivel') if isinstance(snap.get(str(pid)), dict) else None
-            limite = 65 if nivel == 'vermelho' else 60 if nivel == 'amarelo' else 52
-            ja = C['avisados'].get(str(pid))
-            if e > limite or (ja is not None and e > ja - 15):
+            r = snap.get(str(pid))
+            if not isinstance(r, dict) or r.get('nivel') != 'vermelho' or e > 65:
                 continue
-            cand.append((e - (12 if nivel == 'vermelho' else 6 if nivel == 'amarelo' else 0), e, pid, nivel))
+            cand.append((e, pid))
         if not cand:
             return
-        _, e, pid, nivel = min(cand)
-        if nivel == 'vermelho':
-            txt = f'Energia {e}% e risco alto de lesão: sugiro trocar agora.'
-        elif nivel == 'amarelo':
-            txt = f'Energia {e}% e já vinha desgastado: melhor poupar.'
-        elif e <= 35:
-            txt = f'Energia {e}%: está no limite, troque já.'
-        else:
-            txt = f'Energia {e}%: perdendo o fôlego, pense na troca.'
+        e, pid = min(cand)
+        txt = (f'Energia {e}% e já vinha desgastado: risco alto de lesão, troque agora.' if e <= 45 else
+               f'Energia {e}% e já vinha desgastado dos jogos anteriores: risco alto de lesão, sugiro trocar.')
         C['avisados'][str(pid)] = e
         C['ult'] = time.time()
         nome = (el.get(pid) or {}).get('nome') or self._nome(pid)
