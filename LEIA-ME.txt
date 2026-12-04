@@ -1276,3 +1276,10 @@ VERSÃO 4.46.0 · substituto pela posição
 - Correção: a escalação da carreira estava com o goleiro Carlos Miguel no ataque (montado por uma versão antiga
   do app). O app tira goleiro da linha sozinho (volta para o banco, onde fica como goleiro reserva) e põe um
   atacante no lugar.
+
+VERSÃO 4.46.1 · planos salvos sem jogador fora de posição
+- Ao usar um plano salvo (Escalação > Planos salvos) com alguém que saiu do elenco ou está lesionado, a lista
+  "andava" uma casa: cada jogador ia para a vaga do seguinte e o primeiro do banco (normalmente o goleiro
+  reserva) caía no ataque. Agora cada jogador volta para a vaga dele no plano, e só a vaga de quem falta recebe
+  um substituto da mesma posição (ou da mais parecida). Goleiro só no gol. A mensagem diz quem entrou em qual vaga.
+- Os planos guardam também as vagas vazias do banco, para nada mudar de lugar.

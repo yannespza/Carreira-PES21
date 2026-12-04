@@ -5210,7 +5210,7 @@ class H(BaseHTTPRequestHandler):
                         nome = str(body.get('nome') or '').strip()[:40]
                         if not nome or len(body.get('ids') or []) < 11 or len(body.get('formacao') or []) != 11:
                             return self.send(400, {'erro': 'Dê um nome e monte o time antes de salvar.'})
-                        P[:] = [x for x in P if x['nome'] != nome] + [{'nome': nome, 'ids': [int(i) for i in body['ids'][:23]],
+                        P[:] = [x for x in P if x['nome'] != nome] + [{'nome': nome, 'ids': [int(i) if i else None for i in body['ids'][:23]],
                                 'formacao': body['formacao'], 'rotulo': str(body.get('rotulo') or '')[:20],
                                 'criado': A.state.get('data')}]
                         del P[:-12]

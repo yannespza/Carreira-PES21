@@ -2329,19 +2329,34 @@ function rPlanos(){const el=$('planosBox');if(!el||!S.escalacao)return;const P=S
   el.innerHTML=`<b style="font-size:13px;color:var(--mut)">PLANOS SALVOS</b>${P.map(p=>`<span class="plano"><button class="ghost" data-plano="${esc(p.nome)}" title="${esc(p.rotulo||'')} · salvo em ${dt(p.criado||'')}">${esc(p.nome)}</button><a data-planodel="${esc(p.nome)}" title="apagar">×</a></span>`).join('')||'<small style="color:var(--mut)">nenhum ainda</small>'}
    <input id="planoNome" placeholder="nome (ex.: Libertadores, Poupar titulares)" style="width:260px"><button class="lime" onclick="planoSalvar()">Salvar o time da tela</button>`}
 async function planoSalvar(){const nome=$('planoNome').value.trim();if(!nome){toast('Dê um nome ao plano.',true);return}
-  const M=escItens(),ids=ESC.slice(0,23).map(v=>(M[v]||{}).id).filter(Boolean);
+  const M=escItens(),ids=ESC.slice(0,23).map(v=>(M[v]||{}).id||null);
   try{await api('/api/planos',{nome,ids,formacao:FORM.map(v=>({cod:v.cod,sigla:v.sigla,papel:v.papel,prof:v.prof,lado:v.lado})),rotulo:(escFormNome()||'')});toast('Plano salvo.');await load()}catch(e){}}
 function escFormNome(){try{return S.escalacao.nome_formacao||''}catch(e){return ''}}
+// 4.46.1: cada jogador do plano volta para a MESMA vaga; quem saiu do elenco ou está indisponível dá lugar a quem joga
+// na posição (ou na mais parecida). Antes a lista "andava" uma casa e o goleiro reserva ia parar no ataque.
+const PROXJS={ZAG:['VOL','LE','LD'],LE:['ME','LD','ZAG','VOL'],LD:['MD','LE','ZAG','VOL'],VOL:['MEI','ZAG','ME','MD'],
+  MEI:['VOL','ME','MD','PE','PD','ATA'],ME:['PE','MEI','MD','LE'],MD:['PD','MEI','ME','LD'],PE:['PD','ME','ATA','MEI'],
+  PD:['PE','MD','ATA','MEI'],ATA:['PE','PD','MEI']};
+function notaPos(pos,papel){if(!pos||!papel)return null;if(pos=='GL'||papel=='GL')return pos==papel?0:null;if(pos==papel)return 0;
+  const k=(PROXJS[papel]||[]).indexOf(pos);return k<0?null:2+k}
 function planoUsar(nome){const p=(S.planos_salvos||[]).find(x=>x.nome==nome);if(!p||!ESC)return;
   const M=escItens(),porId={};Object.values(M).forEach(x=>porId[x.id]=x.vaga);
-  const quer=p.ids.map(i=>porId[i]).filter(v=>v!=null),fora=[];
-  // quem saiu do elenco ou está indisponível dá lugar ao próximo da ordem atual
   const ind=v=>{const x=M[v]||{};return x.fora||x.indisponivel};
-  const novo=[],usado=new Set();quer.forEach(v=>{if(!ind(v)){novo.push(v);usado.add(v)}else fora.push(v)});
-  ESC.forEach(v=>{if(v===255){return}if(!usado.has(v)){novo.push(v);usado.add(v)}});
-  while(novo.length<ESC.length)novo.push(255); // vagas vazias do elenco ficam no fim, como no save
-  ESC=novo;FORM=p.formacao.map(v=>({...v}));rEscalacao();
-  toast(fora.length?`Plano "${nome}" na tela. ${fora.length} jogador(es) indisponível(is) foram trocados. Confira e clique em Aplicar no jogo.`:`Plano "${nome}" na tela. Clique em Aplicar no jogo.`)}
+  const F=p.formacao||[],N=Math.max(23,p.ids.length),novo=Array(N).fill(null),usado=new Set(),trocas=[];
+  p.ids.forEach((id,i)=>{const v=porId[id];if(v!=null&&!ind(v)&&!usado.has(v)){novo[i]=v;usado.add(v)}});
+  // livres: primeiro o banco do plano, depois o resto do elenco na ordem atual
+  const livres=()=>[...p.ids.slice(11).map(i=>porId[i]),...ESC].filter(v=>v!=null&&v!==255&&M[v]&&!usado.has(v)&&!ind(v));
+  for(let i=0;i<N;i++){if(novo[i]!=null)continue;
+    const papel=i<11?((F[i]||{}).papel||''):((M[porId[p.ids[i]]]||{}).pos||'');
+    let best=null;livres().forEach((v,k)=>{const n=notaPos((M[v]||{}).pos,papel);if(n==null&&!(i>=11&&papel!='GL'&&(M[v]||{}).pos!='GL'))return;
+      const c=(n==null?50:n)+k*0.01;if(!best||c<best[0])best=[c,v]});
+    if(!best){if(i<11)trocas.push('sem substituto para a vaga '+((F[i]||{}).sigla||papel));continue}
+    novo[i]=best[1];usado.add(best[1]);if(i<11)trocas.push(((M[best[1]]||{}).nome||'?')+' na vaga '+((F[i]||{}).sigla||papel))}
+  const lista=novo.slice(0,23).filter(v=>v!=null);ESC.forEach(v=>{if(v!==255&&!lista.includes(v))lista.push(v)});
+  while(lista.length<ESC.length)lista.push(255);
+  if(novo.slice(0,11).some(v=>v==null)){toast(`Plano "${nome}": faltou jogador para alguma vaga do time titular (${trocas.join('; ')}). Monte na mão.`,true);return}
+  ESC=lista;FORM=F.map(v=>({...v}));rEscalacao();
+  toast(trocas.length?`Plano "${nome}" na tela. Trocas: ${trocas.join('; ')}. Confira e clique em Aplicar no jogo.`:`Plano "${nome}" na tela. Clique em Aplicar no jogo.`)}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-plano]');if(b){planoUsar(b.dataset.plano);return}
   const d=e.target.closest('[data-planodel]');if(d&&confirm('Apagar o plano "'+d.dataset.planodel+'"?'))api('/api/planos',{acao:'apagar',nome:d.dataset.planodel}).then(load)});
 function rStats(){const E=S.estatisticas;
