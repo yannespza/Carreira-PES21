@@ -1221,3 +1221,11 @@ VERSÃO 4.42.3 · pente fino
   em vez de dar erro.
 - Lista de transferências: quem você tirar da lista direto no PES sai também do "À venda" do app.
 - Limpeza: uma função repetida no código foi removida (só a versão em uso ficou).
+
+VERSÃO 4.42.4 · coletiva e avisos
+- Coletiva: a pergunta sobre o próximo adversário citava o time que você tinha acabado de enfrentar. Agora usa o
+  próximo jogo de verdade do calendário.
+- O título do aviso no topo segue o assunto ("Levado ao jogo.", "Contratos.", "Transferências.", "Lista de
+  transferências."...). Antes quase todo aviso aparecia como "Dinheiro no save.".
+- Moral/lesão levadas ao jogo com o PES fechado ou no menu: o aviso diz que já vale ao carregar a carreira (não pede
+  mais para recarregar).

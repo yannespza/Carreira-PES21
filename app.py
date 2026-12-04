@@ -1495,7 +1495,8 @@ class App:
         cp = md.get('carga_prox') or {}
         if (cp.get('altitude') or 0) >= 2500 and (md.get('logistica') or {}).get('fora'):
             f['altitude'] = cp['altitude']
-        prox = md.get('proximo')
+        # 4.42.4: o próximo jogo DEPOIS desta partida (o matchday ainda podia apontar para o jogo que acabou)
+        prox = next((x for x in st.get('proximos') or [] if not x.get('jogada') and x.get('data', '') > p['data']), None)
         if prox:
             f['prox_adv'] = prox['vn'] if int(prox['m']) == int(tid) else prox['mn']
         return f
@@ -2297,8 +2298,11 @@ class App:
                     'setas': {nomes.get(p, str(p)): v for p, v in setas_novas.items()}})
         st['no_jogo_hist'] = reg[-60:]
         log('levado ao jogo:', '; '.join(partes))
-        self.status['aviso'] = ('Levei ao jogo: ' + '; '.join(partes) + '. No PES, volte ao menu e carregue a carreira '
-                                'para valer (não salve antes de recarregar).')
+        if self.game_running() and not self.jogo_no_menu():
+            self.status['aviso'] = ('Levei ao jogo: ' + '; '.join(partes) + '. No PES, volte ao menu e carregue a carreira '
+                                    'para valer (não salve antes de recarregar).')
+        else:                                 # 4.42.4: PES fechado ou no menu: já vale ao carregar a carreira
+            self.status['aviso'] = 'Levei ao jogo: ' + '; '.join(partes) + '. Já está no save: vale quando você carregar a carreira.'
         self.state['aviso_recarregar'] = True
         if self.vivo_lote(d_antes, setas_novas, {e['jogador_id']: self._dias_lesao(car, e, hoje) for e in feitas},
                           motivo='; '.join(partes)):

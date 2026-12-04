@@ -1031,6 +1031,15 @@ async function api(path,body){
   const j=await r.json(); if(!r.ok){toast(j.erro||'Erro',true);throw j} return j;
 }
 const NAVPAR={msgs:'news',fin:'patro'};
+function avisoTitulo(a){a=a||'';  // 4.42.4: o título segue o assunto do aviso (antes quase tudo virava "Dinheiro no save.")
+  if(/^Escala/.test(a))return 'Escalação no save.';
+  if(/Escalação ajustada/.test(a))return 'Dinheiro e escalação no save.';
+  if(/moral|lesão|lesionad/i.test(a))return 'Levado ao jogo.';
+  if(/lista de transfer/i.test(a))return 'Lista de transferências.';
+  if(/renova|salário|contrato/i.test(a))return 'Contratos.';
+  if(/negócio|transferência|empréstimo|chega|sai /i.test(a))return 'Transferências.';
+  if(/R\$|€|dinheiro|crédito|patroc|orçamento|bilheteria|débito/i.test(a))return 'Dinheiro no save.';
+  return 'Aviso do app.';}
 function go(t){tab=t;document.querySelectorAll('#nav a').forEach(a=>a.classList.toggle('on',a.dataset.t==(NAVPAR[t]||t)));
   document.querySelectorAll('main>section').forEach(s=>s.classList.toggle('hidden',s.id!='t-'+t));
   if(t=='msgs'&&S&&S.mensagens.some(m=>!m.lida)) api('/api/mensagens/lidas',{}).then(load);
@@ -1279,7 +1288,7 @@ function render(){
    rMarketing()}
   if(ATU&&ATU.tem) bn+=`<div class="banner"><p><b>Nova versão disponível (${esc(ATU.nova)}).</b> Você está na ${esc(ATU.atual)}. Sua carreira, contratos e uniformes não são apagados.</p><button class="lime" onclick="atualizarApp()">Atualizar</button></div>`;
   if(ks.erro) bn+=`<div class="banner err"><p>${esc(ks.erro)}</p></div>`;
-  if(ks.aviso) bn+=`<div class="banner"><p><b>${/^Escala/.test(ks.aviso)?'Escalação no save.':/Escalação ajustada/.test(ks.aviso)?'Dinheiro e escalação no save.':'Dinheiro no save.'}</b> ${esc(ks.aviso)}</p><button class="lime" onclick="api('/api/aviso/ok',{}).then(load)">Entendi</button></div>`;
+  if(ks.aviso) bn+=`<div class="banner"><p><b>${avisoTitulo(ks.aviso)}</b> ${esc(ks.aviso)}</p><button class="lime" onclick="api('/api/aviso/ok',{}).then(load)">Entendi</button></div>`;
   if(ks.kits=='trabalhando'){const p=ks.kits_prog||[0,1];
     bn+=`<div class="banner"><p><b>Gravando os uniformes no jogo…</b> ${esc(ks.kits_msg||'')}</p><div class="prog"><i style="width:${Math.round(100*p[0]/p[1])}%"></i></div></div>`}
   else if(S.kits_pendentes&&S.kits_pendentes.length) bn+=`<div class="banner"><p><b>Mudanças nos uniformes aguardando sua aprovação:</b> ${S.kits_pendentes.map(esc).join(' · ')}</p>
