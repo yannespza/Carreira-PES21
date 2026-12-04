@@ -2729,20 +2729,39 @@ class App:
                 n.pop('no_jogo', None)
         compras = [n for n in m['negociacoes'] if n['status'] in ('acertada', 'pronta') and not n.get('no_jogo')]
         vendas = [p for p in m['propostas'] if p['status'] in ('aprovada', 'pronta') and not p.get('no_jogo')]
-        saidas = [e for e in g['emprestimos'] if e['status'] in ('acertado', 'pronta') and not e.get('no_jogo')]
-        hoje = sim.s2d(st['data'])
-        for e in list(saidas):
-            # empréstimos acertados antes da 4.37 (já feitos ou esquecidos): não viram mensagem nova
-            if e.get('resolvido') and (hoje - sim.s2d(e['resolvido'])).days > 15:
-                e['no_jogo'] = {'antigo': True}
-                saidas.remove(e)
-        if not (compras or vendas or saidas):
-            return
         try:
             self.gravacao_liberada('transferencia')
             liberada = CFG.get('efetivar_transferencias', True)
         except ValueError:
             liberada = False
+        # 4.39.1: empréstimo de saída marcado 'antigo' ou 'faça no PES' (de quando a gravação ainda não estava
+        # liberada) volta para a fila se o jogador AINDA está no nosso elenco no save e o jogo não tem negócio com ele
+        # (ou seja: ninguém fez no PES). Uma vez só por empréstimo.
+        no_elenco = {x['id'] for x in self.elenco or []}
+        cand = [e for e in g['emprestimos'] if e['status'] in ('acertado', 'pronta') and not e.get('reaberto')
+                and ((e.get('no_jogo') or {}).get('antigo') or ((e.get('no_jogo') or {}).get('manual')
+                                                                 and not e['no_jogo'].get('motivo')))
+                and e['id'] in no_elenco]
+        if liberada and cand:
+            try:
+                no_save = {n['id'] for n in savedata.negociacoes(bytes(car.sf.data))}
+            except Exception:
+                no_save = None
+            for e in cand:
+                if no_save is not None and e['id'] not in no_save:
+                    e.pop('no_jogo', None)
+                    e['reaberto'] = st['data']
+                    log('empréstimo de saída volta para a fila (ainda no elenco):', e['nome'])
+        saidas = [e for e in g['emprestimos'] if e['status'] in ('acertado', 'pronta') and not e.get('no_jogo')]
+        hoje = sim.s2d(st['data'])
+        for e in list(saidas):
+            # empréstimo acertado há mais de 15 dias e o jogador já não está no elenco: foi feito no PES
+            if e.get('resolvido') and (hoje - sim.s2d(e['resolvido'])).days > 15 and not e.get('reaberto') \
+                    and no_elenco and e['id'] not in no_elenco:
+                e['no_jogo'] = {'antigo': True}
+                saidas.remove(e)
+        if not (compras or vendas or saidas):
+            return
         for p in vendas:
             self._transf_manual(p, 'venda')
         if not liberada:

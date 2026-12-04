@@ -1153,3 +1153,9 @@ VERSÃO 4.39.0 · energia em campo ao vivo
 - No intervalo, o conselho do auxiliar diz quem são os mais cansados com a energia de verdade.
 - Durante o jogo, o painel do Sider (barra de espaço) mostra no topo quem está abaixo de 60%.
 - A gravação experimental da partida (arquivo grande) acabou: o módulo agora só anota os gols e a energia.
+
+VERSÃO 4.39.1 · empréstimos que ficaram esperando
+- Empréstimos de jogadores nossos combinados antes da gravação de transferências ser liberada (ou há mais de 15 dias)
+  ficavam parados em "aguardando gravação no save". Agora, se o jogador ainda está no nosso elenco e o PES não tem
+  negócio com ele, o app grava o empréstimo no save sozinho (Kauan Lima e Igão).
+- A data de saída segue a janela do jogo: com a janela aberta, ele sai no dia seguinte; fora dela, na abertura.
