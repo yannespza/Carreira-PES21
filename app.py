@@ -674,6 +674,10 @@ class App:
                 matchday.apagar_clima(ant)
             md['clima_arquivo'] = arq
             md['clima_no_jogo'] = bool(arq)
+        try:
+            self._torcida_na_moral(st, prox)
+        except Exception:
+            log(traceback.format_exc())
         if pj and CFG.get('matchday_torcida', True):
             try:
                 bloco, regra = matchday.bloco_torcida(self.tid(), self.clube(), prox, self.rivais_ids(),
@@ -695,6 +699,25 @@ class App:
             self.state['matchday'] = md
         return md
 
+    def _torcida_na_moral(self, st, prox):
+        """4.40: perto de um jogo em casa, o humor da torcida chega ao vestiário (e à seta do PES pela sincronização):
+        estádio em festa (≥85) dá +1 ao grupo; arquibancada na bronca (≤25) dá −1. Uma vez por jogo."""
+        if not prox or not st or not st.get('data') or int(prox['m']) != int(self.tid() or 0):
+            return
+        dias = (sim.s2d(prox['data']) - sim.s2d(st['data'])).days
+        chave = f"{prox['data']}|{prox['v']}"
+        if not 0 <= dias <= 2 or st.get('torcida_moral') == chave:
+            return
+        tor = (st.get('mundo') or {}).get('torcida', 60)
+        if tor >= 85:
+            gestao.moral_ajuste(st, '*', 1, st['data'], f'torcida em festa para o jogo em casa ({tor}/100)', 3)
+        elif tor <= 25:
+            gestao.moral_ajuste(st, '*', -1, st['data'], f'pressão da arquibancada ({tor}/100)', 3)
+        else:
+            return
+        st['torcida_moral'] = chave
+        log('torcida na moral do grupo:', tor, chave)
+
     def _publico_prox(self, prox):
         """Público do próximo jogo no estádio do PES: em casa pela faixa de preço da bilheteria e pelo humor da
         torcida; fora, quantos torcedores viajam (humor e distância)."""
@@ -705,8 +728,8 @@ class App:
         if int(prox['m']) == int(self.tid()):
             b = bilheteria._cfg(st)
             fx = b['escolhas'].get(prox['data'], 'padrao')
-            pub = bilheteria.publico(st, fx, tor < 30, tor >= 75)
-            pct = 100 * pub / max(1, b['capacidade']) + (tor - 60) / 4
+            pub = bilheteria.publico(st, fx, tor < 30, tor >= 75, tor)
+            pct = 100 * pub / max(1, b['capacidade'])
             cs = (st.get('mecanicas') or {}).get('classico_semana') or {}
             if cs.get('data') == prox['data']:
                 pct += 12                  # clássico enche o estádio
@@ -1326,13 +1349,17 @@ class App:
             self.state['cfg_tecnico'] = CFG.get('tecnico_nome') or 'Técnico'
             mu = mundo.Mundo(self.state, self.clube(), self.tid())
             mu.rivais = set(self.rivais_ids())
+            car = self.career
+            todas = sumulas.partidas(bytes(car.sf.data)) if car is not None else []
+            mu.destaques = mundo.destaques_por_jogo(todas, self.tid(), self.elenco or [])   # 4.40: notas nas redes
             mu.processar(self.engine, lambda i: self.names.get(i, f'Time {i}'))
         except Exception:
             log(traceback.format_exc())
+            todas = None
         try:
             car = self.career
             if car is not None and self.elenco:
-                feitos = imprensa_jogadores.processar(self.state, sumulas.partidas(bytes(car.sf.data)), self.tid(),
+                feitos = imprensa_jogadores.processar(self.state, todas if todas is not None else sumulas.partidas(bytes(car.sf.data)), self.tid(),
                                                       self.elenco, car.date, vestiario.idolo(self.state))
                 if feitos:
                     log('imprensa avaliou os jogadores:', feitos)

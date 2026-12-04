@@ -500,6 +500,14 @@ def migrar(state, clube):
         p['respostas'] = oficiais + respostas(tema, mem, rnd, p.get('autor'), perfis, v, len(p.get('respostas', [])) - len(oficiais))
 
 
+# 4.40: depois do jogo as redes citam quem foi mal pela nota da súmula (mundo.destaques_por_jogo)
+TORCIDA['revolta']['posts'] += L("""{jogador} hoje foi um espectador com a nossa camisa|não dá pra {jogador} ser titular jogando assim|
+alguém explica o que o {jogador} fez em campo hoje?|{jogador} perdido o jogo inteiro, que fase""")
+TORCIDA['chateado']['posts'] += L("""{jogador} não foi bem hoje, mas confio|esperava mais do {jogador} nesse jogo|
+{jogador} sumiu no segundo tempo|o {jogador} precisa de um descanso, tá jogando cansado""")
+TORCIDA['feliz']['posts'] += L("""{jogador} fez o jogo dele hoje, muito bem|{jogador} merece a nota alta, jogou muito|
+que partida do {jogador}, segura esse menino""")
+
 # ---------------- 4.39.3: gols ao vivo (cada gol com cara própria) ----------------
 # {quem} autor, {placar} nosso x deles, {min} minuto, {clube}, {adv}, {n} gols dele no jogo, {dif} vantagem
 GOL_NARRA = {

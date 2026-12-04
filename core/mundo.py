@@ -31,11 +31,31 @@ def arrobas(clube):
 TECNICO_PADRAO = 'Técnico'
 
 
+def destaques_por_jogo(partidas, meu_tid, elenco):
+    """4.40: das súmulas do save, por data de jogo nosso: os melhores (nota ≥ 6,5), os piores titulares (≤ 5,5) e
+    quem jogou 30+ minutos. As redes citam esses nomes depois do jogo, em vez de alguém sorteado do elenco."""
+    nomes = {j['id']: j['nome'] for j in elenco or []}
+    out = {}
+    for p in partidas or []:
+        if meu_tid not in (p.get('mandante'), p.get('visitante')) or not p.get('data'):
+            continue
+        meus = p.get('escalacao_mandante') if p.get('mandante') == meu_tid else p.get('escalacao_visitante')
+        jog = [x for x in meus or [] if x.get('nota') is not None and (x.get('min') or 0) >= 30 and x.get('id') in nomes]
+        if not jog:
+            continue
+        ordem = sorted(jog, key=lambda x: (-x['nota'], -(x.get('gols') or 0)))
+        out[p['data']] = {'bons': [nomes[x['id']] for x in ordem[:3] if x['nota'] >= 6.5] or [nomes[ordem[0]['id']]],
+                          'ruins': [nomes[x['id']] for x in reversed(ordem) if x.get('titular') and x['nota'] <= 5.5][:3],
+                          'jogaram': [nomes[x['id']] for x in jog]}
+    return out
+
+
 class Mundo:
     def __init__(self, state, clube='Palmeiras', team_id=137, base_torcida=62):
         self.s = state
         self.clube = clube
         self.team_id = team_id
+        self.destaques = {}          # data do jogo -> quem foi bem/mal pela nota (destaques_por_jogo)
         m = self.s.setdefault('mundo', {})
         m.setdefault('torcida', base_torcida)
         m.setdefault('diretoria', 70)
@@ -101,6 +121,7 @@ class Mundo:
     def posts(self, humor, data, rnd, n=3, **v):
         """Torcida comentando. Depois do jogo o assunto é o resultado; na semana, assuntos variados."""
         emp = v.get('empresa') if humor == 'patro' else None
+        dest = v.pop('_dest', None)
         self._vars(v, rnd)
         mem = vozes.Memoria(self.s)
         perfis = vozes.torcedores(self.clube)
@@ -121,6 +142,11 @@ class Mundo:
             vv = dict(v)
             if tema == 'lesao' and les:
                 vv['jogador'] = les
+            elif dest:
+                # 4.40: depois do jogo, quem é citado é quem jogou, pela nota da súmula
+                pool = (dest['bons'] if humor in ('euforia', 'feliz') else
+                        dest['ruins'] if humor in ('chateado', 'revolta') else []) or dest['jogaram']
+                vv['jogador'] = rnd.choice(pool) if pool else rnd.choice(el) if el else vv.get('jogador')
             elif el:
                 vv['jogador'] = rnd.choice(el)
             b = vozes.TORCIDA.get(tema) or vozes.TORCIDA['neutro']
@@ -405,7 +431,7 @@ class Mundo:
             humor = 'euforia'
         if humor == 'chateado' and t <= 30:
             humor = 'revolta'
-        self.posts(humor, p['data'], r, n=3, adv=adv, placar=placar)
+        self.posts(humor, p['data'], r, n=3, adv=adv, placar=placar, _dest=self.destaques.get(p['data']))
 
     def _provocacao(self, p, adv, nome_c, gp, gc, r):
         """Depois do clássico, a torcida rival e a nossa se provocam nas redes."""

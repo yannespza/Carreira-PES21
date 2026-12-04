@@ -105,10 +105,14 @@ def receita_mensal(st, hoje_s):
     return v
 
 
-def publico(st, faixa, crise, forma_boa):
+def publico(st, faixa, crise, forma_boa, humor=None):
+    """Público do jogo em casa: faixa de preço, fase (crise/boa forma) e, 4.40, o humor da torcida (0-100;
+    60 = neutro, cada 10 pontos ≈ 2,5% do estádio)."""
     b = _cfg(st)
     lo, hi = FAIXAS[faixa]['ocup']
     o = (lo + hi) / 2 + (0.08 if forma_boa else 0)
+    if humor is not None:
+        o += (humor - 60) / 400
     if crise and faixa in ('grande', 'premium'):
         o -= 0.25
     piso = min(0.70, b['socios'] / max(1, b['capacidade']))
@@ -147,14 +151,16 @@ def processar(st, partidas, team_id, hoje_s, rivais_ids=()):
         if casa:
             fx = b['escolhas'].pop(p['data'], 'padrao')
             F = FAIXAS[fx]
-            pub = publico(st, fx, crise, res == 'V')
+            tor = (st.get('mundo') or {}).get('torcida', 62)
+            pub = publico(st, fx, crise, res == 'V', tor)
             h = F['humor'][0 if res == 'V' else 1 if res == 'E' else 2]
             if res == 'V':
                 h = max(1, h)            # regra: vitória sempre sobe o humor
             if res == 'D' and fx == 'popular' and gc - gp >= 3:
                 h = -1
-            # diferença para a faixa padrão: (preço x público) - (preço padrão x público padrão), em euros
-            pub_pad = publico(st, 'padrao', crise, res == 'V')
+            # diferença para o que o PES já paga (faixa padrão, torcida neutra, sem crise/boa fase): (preço x público)
+            # - (preço padrão x público de referência), em euros. 4.40: torcida em alta enche e rende mais.
+            pub_pad = publico(st, 'padrao', False, False, 60)
             dif_rs = F['preco'] * pub - FAIXAS['padrao']['preco'] * pub_pad
             dif = int(round(dif_rs / COTACAO / 1000)) * 1000
             m = st.setdefault('mundo', {})
@@ -163,7 +169,7 @@ def processar(st, partidas, team_id, hoje_s, rivais_ids=()):
                 st.setdefault('debitos', []).append({'data': hoje_s, 'valor': -dif, 'status': 'pendente',
                                                      'motivo': f"bilheteria {F['nome'].lower()} ({p['data']})",
                                                      'origem': 'bilheteria'})
-            reg.update(faixa=fx, publico=pub, humor=h, diferenca=dif, renda_rs=F['preco'] * pub)
+            reg.update(faixa=fx, publico=pub, humor=h, torcida=tor, diferenca=dif, renda_rs=F['preco'] * pub)
             feitos.append(reg)
         b['jogos'].append(reg)
     b['jogos'] = b['jogos'][-60:]
@@ -180,11 +186,13 @@ def view(st, prox, team_id):
     b = _cfg(st)
     casa = bool(prox) and int(prox['m']) == int(team_id)
     sim = {}
+    tor = (st.get('mundo') or {}).get('torcida', 62)
     if casa:
         for k in FAIXAS:
-            sim[k] = {'publico': publico(st, k, False, False), 'renda_rs': FAIXAS[k]['preco'] * publico(st, k, False, False)}
+            pub = publico(st, k, False, False, tor)
+            sim[k] = {'publico': pub, 'renda_rs': FAIXAS[k]['preco'] * pub}
     return {'socios': b['socios'], 'socios_base': b.get('socios_base'), 'socios_hist': b.get('socios_hist', [])[-12:],
             'campanha': b.get('campanha'), 'campanhas': CAMPANHAS, 'mensalidade_rs': MENSALIDADE_RS,
-            'capacidade': b['capacidade'], 'faixas': FAIXAS, 'simulacao': sim,
+            'capacidade': b['capacidade'], 'faixas': FAIXAS, 'simulacao': sim, 'torcida': tor,
             'escolha': b['escolhas'].get(prox['data'], 'padrao') if casa else None, 'em_casa': casa,
             'jogos': [j for j in reversed(b['jogos']) if j.get('casa')][:10]}

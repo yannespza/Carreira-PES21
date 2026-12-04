@@ -75,7 +75,11 @@ def lesao_em_jogo(gestao, partida, elenco, mundo, engine=None):
         return None
     st = gestao.s
     r = random.Random(_seed('lesjogo', partida['chave']))
-    if r.random() > CHANCE_JOGO * estrutura.risco_treino(st):
+    # 4.40: gramado ruim no nosso estádio aumenta a chance (mesma escala do desgaste: <20 ×1,6, <35 ×1,3)
+    cond = (st.get('gramado') or {}).get('cond')
+    em_casa = partida.get('mandante') == getattr(gestao, 'team_id', None)
+    fg = (1.6 if cond < 20 else 1.3 if cond < 35 else 1.0) if (em_casa and cond is not None) else 1.0
+    if r.random() > CHANCE_JOGO * estrutura.risco_treino(st) * fg:
         return None
     dia = s2d(partida['data'])
     livres = [j for j in elenco if not gestao.afastado(j['id'], dia) and not j['nome'].startswith('Jogador ')]
@@ -85,9 +89,11 @@ def lesao_em_jogo(gestao, partida, elenco, mundo, engine=None):
     nome, como, dmin, dmax, _ = r.choices(LESOES_JOGO, [x[4] for x in LESOES_JOGO])[0]
     dias = max(2, int(round(r.randint(dmin, dmax) * estrutura.duracao_lesao(st))))
     volta = dia + dt.timedelta(days=dias)
+    gram = fg > 1 and r.random() < 0.5
     ev = {'id': _novo_id(g['eventos'], 'ev'), 'data': partida['data'], 'jogador_id': j['id'], 'jogador': j['nome'],
           'tipo': 'lesao', 'origem': 'jogo', 'partida': partida['chave'], 'titulo': nome,
-          'texto': f"{j['nome']} {como}. Volta prevista: {volta.strftime('%d/%m/%Y')}.",
+          'texto': f"{j['nome']} {como}{' no gramado irregular' if gram else ''}. Volta prevista: {volta.strftime('%d/%m/%Y')}.",
+          **({'gramado': True} if gram else {}),
           'volta': d2s(volta), 'dias': dias}
     g['eventos'].append(ev)
     g['eventos'] = g['eventos'][-60:]

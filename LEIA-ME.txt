@@ -1168,3 +1168,14 @@ VERSÃO 4.39.3 · redes sociais nos gols ao vivo
 - Cada gol agora gera uma narração diferente e de 1 a 2 torcedores reagindo, conforme o momento do jogo: abre o
   placar, amplia, goleada, empate, virada, gol no fim, dois gols e hat-trick do mesmo jogador, gol sofrido, virada
   sofrida, gol de honra do adversário. As frases não se repetem dentro do jogo.
+
+VERSÃO 4.40.0 · peças ligadas: torcida, notas, gramado
+- Torcida: o humor (que já seguia resultados, sequências, clássicos, G4/Z4 e mercado) agora muda o público e a
+  RENDA de cada jogo em casa, também no preço padrão. Torcida em alta enche mais e rende mais; em baixa, o contrário.
+  O valor entra no orçamento como diferença do que o PES já paga.
+- Torcida na moral: nos dois dias antes de um jogo em casa, torcida em festa (85+) dá +1 de moral ao grupo e
+  arquibancada na bronca (25 ou menos) dá -1. Vai para a seta do jogador no PES.
+- Redes sociais depois do jogo citam quem jogou de verdade, pela nota da súmula: elogio para os melhores e cobrança
+  para os piores (antes era um nome sorteado do elenco).
+- Gramado ruim no nosso estádio aumenta a chance de lesão em lance de jogo (x1,3 abaixo de 35, x1,6 abaixo de 20).
+- Mapa de tudo o que o app faz com o jogo: doc "Mapa: como o App Carreira conversa com o PES".
