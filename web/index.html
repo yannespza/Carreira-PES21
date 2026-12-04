@@ -50,7 +50,8 @@ nav a{display:flex;align-items:center;gap:7px;padding:0 10px;white-space:nowrap;
   letter-spacing:.12em;font-size:14px;border-bottom:3px solid transparent;cursor:pointer}
 nav a:hover{color:var(--txt)}
 nav a.on{color:var(--txt);border-bottom-color:var(--lime)}
-nav .badge{background:var(--lime);color:var(--onlime);border-radius:9px;font-size:11px;padding:1px 6px;font-family:var(--body);font-weight:700;letter-spacing:0}
+nav .badge,.pbdg{background:var(--lime);color:var(--onlime);border-radius:9px;font-size:11px;padding:1px 6px;font-family:var(--body);font-weight:700;letter-spacing:0}
+.pbdg{background:#ff5a4e;color:#fff;border-radius:9px;font-size:11px;padding:1px 6px;margin-left:4px;font-weight:700;letter-spacing:0}
 .right{display:flex;align-items:center;gap:10px;padding:0 14px;white-space:nowrap;color:var(--mut);font-size:12px}
 .dot{width:8px;height:8px;border-radius:50%;display:inline-block;margin-right:6px;background:var(--dim)}
 .dot.on{background:var(--green);box-shadow:0 0 8px var(--green)}
@@ -747,7 +748,7 @@ nav#nav a.on:before{background:var(--lime) !important;box-shadow:0 0 10px var(--
 <div class="top">
   <div class="brand"><div class="mk">P</div><div><b>CARREIRA</b><small>PATROCÍNIOS · PES 21</small></div></div>
   <div class="club"><img class="topesc" src="/escudo.png" onerror="this.remove()"><div><b id="clubName">—</b><small id="clubSub">Clube comandado</small></div></div>
-  <div class="right"><span><i class="dot" id="gDot"></i><span id="gTxt">Jogo fechado</span></span><span class="chip2"><small>TRANSFERÊNCIAS</small><b id="cxChip">—</b></span><span class="chip" id="dateChip">--/--/----</span><button class="ghost" title="Fechar o app (para de ler o save)" onclick="sair()" style="padding:6px 9px">⏻</button><button class="ghost" id="somBtn" title="Aviso sonoro de mensagens" onclick="toggleSom()" style="padding:6px 9px">🔔</button></div>
+  <div class="right"><span><i class="dot" id="gDot"></i><span id="gTxt">Jogo fechado</span></span><span class="chip2"><small>TRANSFERÊNCIAS</small><b id="cxChip">—</b></span><span class="chip" id="dateChip">--/--/----</span><button class="ghost" title="Fechar o app (para de ler o save)" onclick="sair()" style="padding:6px 9px">⏻</button><button class="ghost" id="somBtn" title="Sons do app: 2 toques agudos = mensagem nova · 2 toques graves = gravado no save · 3 toques subindo = aplicado no jogo aberto. Clique para ligar/desligar." onclick="toggleSom()" style="padding:6px 9px">🔔</button></div>
 </div>
 <div class="tl" id="timeline" style="display:none"><small>LINHA DO TEMPO</small></div>
 
@@ -940,7 +941,7 @@ nav#nav a.on:before{background:var(--lime) !important;box-shadow:0 0 10px var(--
   <!-- NOTÍCIAS -->
   <section id="t-news" class="hidden">
     <div class="crumb">Início / <b>Mídia</b></div>
-    <div class="tabs2 par" style="margin-bottom:10px"><a onclick="go('news')" class="on">📰 Mídia</a><a onclick="go('msgs')" class="">✉️ Mensagens</a></div>
+    <div class="tabs2 par" style="margin-bottom:10px"><a onclick="go('news')" class="on">📰 Mídia</a><a onclick="go('msgs')" class="">✉️ Mensagens <span class="pbdg hidden" id="pMsgA"></span></a></div>
     <div class="tabs2" data-grp="m"><a data-sub="not" class="on">Notícias</a><a data-sub="col">Sala de imprensa</a><a data-sub="red">Redes sociais</a></div>
     <div id="m-col" class="hidden"><div class="box"><h3>Sala de imprensa <small id="colInfo"></small></h3><div id="sala"></div></div></div>
     <div id="m-not"><div id="newsList"></div></div><div id="mat" onclick="if(event.target.id=='mat')fecharMat()"></div>
@@ -950,7 +951,7 @@ nav#nav a.on:before{background:var(--lime) !important;box-shadow:0 0 10px var(--
   <!-- MENSAGENS -->
   <section id="t-msgs" class="hidden">
     <div class="crumb">Início / <b>Mensagens</b></div>
-    <div class="tabs2 par" style="margin-bottom:10px"><a onclick="go('news')" class="">📰 Mídia</a><a onclick="go('msgs')" class="on">✉️ Mensagens</a></div>
+    <div class="tabs2 par" style="margin-bottom:10px"><a onclick="go('news')" class="">📰 Mídia</a><a onclick="go('msgs')" class="on">✉️ Mensagens <span class="pbdg hidden" id="pMsgB"></span></a></div>
     <div class="inbox">
       <div class="box" style="padding:0;max-height:70vh;overflow:auto"><div class="mfold" id="mFold"></div><div id="msgList"></div></div>
       <div class="reader" id="reader"><div class="empty">Escolha uma mensagem.</div></div>
@@ -1000,6 +1001,21 @@ function beep(){ if(!somOn)return; try{actx=actx||new (window.AudioContext||wind
   const t=actx.currentTime;[[880,0],[1320,.13]].forEach(([f,d])=>{const o=actx.createOscillator(),g=actx.createGain();
   o.type='sine';o.frequency.value=f;g.gain.setValueAtTime(0,t+d);g.gain.linearRampToValueAtTime(.25,t+d+.02);
   g.gain.exponentialRampToValueAtTime(.001,t+d+.35);o.connect(g).connect(actx.destination);o.start(t+d);o.stop(t+d+.4)})}catch(e){}}
+// 4.48: som diferente para cada coisa: mensagem nova (dois toques agudos), gravado no save (dois toques graves,
+// descendo) e aplicado no jogo aberto (três toques rápidos, subindo). Sempre com um aviso escrito dizendo o porquê.
+function tons(lista,tipo){ if(!somOn)return; try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();
+  const t=actx.currentTime;lista.forEach(([f,d,dur])=>{const o=actx.createOscillator(),g=actx.createGain();
+  o.type=tipo||'sine';o.frequency.value=f;g.gain.setValueAtTime(0,t+d);g.gain.linearRampToValueAtTime(.22,t+d+.02);
+  g.gain.exponentialRampToValueAtTime(.001,t+d+dur);o.connect(g).connect(actx.destination);o.start(t+d);o.stop(t+d+dur+.05)})}catch(e){}}
+function somSave(){tons([[660,0,.35],[440,.18,.5]],'triangle')}
+function somJogo(){tons([[523,0,.18],[659,.1,.18],[784,.2,.3]],'triangle')}
+let ultEv=null,ultSomEv=0;
+function eventosJogo(){const E=S.eventos_jogo||[];const max=E.length?E[E.length-1].n:0;
+  if(ultEv===null){ultEv=max;return}
+  const novos=E.filter(e=>e.n>ultEv);ultEv=Math.max(ultEv,max);if(!novos.length)return;
+  const ult=novos[novos.length-1],jogo=novos.some(e=>e.tipo=='jogo');
+  if(Date.now()-ultSomEv>3000){(jogo?somJogo:somSave)();ultSomEv=Date.now()}
+  toast((ult.tipo=='jogo'?'🎮 Aplicado no jogo aberto: ':'💾 Gravado no save: ')+ult.texto+(novos.length>1?` (+${novos.length-1})`:''))}
 function toggleSom(){somOn=!somOn;try{localStorage.setItem('som',somOn?'1':'0')}catch(e){};$('somBtn').textContent=somOn?'🔔':'🔕';if(somOn)beep()}
 document.addEventListener('click',()=>{try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();actx.resume()}catch(e){}},{once:true});
 // 4.23: a tela é redesenhada a cada 3 s; se o conteúdo de um bloco não mudou, não refaz (fotos e animações não piscam
@@ -1109,6 +1125,7 @@ function rSistema(){const el=$('sisBox');if(!el||!SIS)return;const G=SIS.gravaca
    <p style="font-size:13px;color:var(--mut);margin-top:8px">${est[2]}</p>
    <div style="margin-top:10px;font-size:13px">🧑‍💼 <b>Card do auxiliar na partida:</b> aparece sozinho, por 7 s, no canto do HUD do nosso time, só nos casos graves: jogador que já chegou desgastado dos jogos anteriores (vermelho no departamento físico) e caiu a 65% de energia, ou qualquer jogador que chegue a 25% ou menos. Uma vez por jogador por partida. Com o PES aberto, teste a posição:
      <button class="ghost" onclick="cardTeste('esq')">Testar (jogando em casa)</button> <button class="ghost" onclick="cardTeste('dir')">Testar (fora)</button></div>
+   ${(S.eventos_jogo||[]).length?`<div style="margin-top:10px;font-size:13px"><b>Últimas mudanças no jogo</b> <small style="color:var(--mut)">(desde que o app abriu)</small>${S.eventos_jogo.slice().reverse().map(e=>`<div style="padding:3px 0;border-bottom:1px solid var(--line)">${e.tipo=='jogo'?'🎮':'💾'} <small style="color:var(--mut)">${esc(e.hora)}</small> ${esc(e.texto)}</div>`).join('')}</div>`:''}
    <details style="margin-top:8px"><summary style="cursor:pointer;font-size:13px"><b>O que cada coisa pede no PES</b></summary>
    <div style="font-size:13px;line-height:1.5;margin-top:6px">
    <p style="margin:4px 0">⚡ <b>Na hora, com a carreira aberta</b> (selo verde): moral, dinheiro, lesões, energia, escalação, formação, capitão e batedores. Pode seguir jogando e salvar normalmente.</p>
@@ -1147,7 +1164,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-rest
 async function sisTeste(){const d=$('sisDest').value;if(!confirm('Copiar a carreira atual para o '+d+'? O que estiver nesse espaço vai para uma cópia de segurança.'))return;
   try{await api('/api/sistema/slot_teste',{destino:d});toast('Espaço de teste criado. No PES, carregue esse espaço.');setTimeout(()=>{carregarSistema();load()},1500)}catch(x){}}
 async function sisPrincipal(){try{await api('/api/sistema/slot_principal',{});toast('De volta à carreira principal.');setTimeout(()=>{carregarSistema();load()},1500)}catch(x){}}
-document.querySelectorAll('#nav a').forEach(a=>a.onclick=()=>go(a.dataset.t));
+document.querySelectorAll('#nav a').forEach(a=>a.onclick=()=>go(a.dataset.t=='news'&&S&&S.mensagens.some(m=>!m.lida)?'msgs':a.dataset.t));
 document.querySelectorAll('#ptabs a').forEach(a=>a.onclick=()=>{ptab=a.dataset.p;
   document.querySelectorAll('#ptabs a').forEach(x=>x.classList.toggle('on',x==a));
   ['of','ct','hi','em'].forEach(k=>$('p-'+k).classList.toggle('hidden',k!=ptab))});
@@ -1291,7 +1308,9 @@ function render(){
   const ks=S.status||{};$('sKits').textContent='Uniformes: '+(ks.kits=='trabalhando'?'atualizando…':ks.kits_msg||'—');
   const ab=S.ofertas.filter(o=>o.status=='aberta').length;$('bOf').textContent=ab;$('bOf').classList.toggle('hidden',!ab);
   const nm=S.mensagens.filter(m=>!m.lida).length;$('bMsg').textContent=nm;$('bMsg').classList.toggle('hidden',!nm);$('bMsg2').textContent=nm;$('bMsg2').classList.toggle('hidden',!nm);
-  if(ultNaoLidas!==null&&nm>ultNaoLidas){beep();toast('Nova mensagem de patrocinador.')} ultNaoLidas=nm;
+  if(ultNaoLidas!==null&&nm>ultNaoLidas){beep();const nv=S.mensagens.find(m=>!m.lida)||{};toast('✉️ Nova mensagem'+(nv.de?' de '+nv.de:'')+(nv.assunto?': '+nv.assunto:''))} ultNaoLidas=nm;
+  ['pMsgA','pMsgB'].forEach(i=>{const b=$(i);if(b){b.textContent=nm;b.classList.toggle('hidden',!nm)}});
+  eventosJogo();
   $('somBtn').textContent=somOn?'🔔':'🔕';
   // banners
   let bn='';

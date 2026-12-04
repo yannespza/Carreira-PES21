@@ -441,6 +441,11 @@ class Career:
             shutil.copyfile(bk, self.path)
             raise RuntimeError('A gravação do save não conferiu; o backup foi restaurado. Nada mudou.')
         self.mtime = os.path.getmtime(self.path)
+        if AO_GRAVAR:
+            try:
+                AO_GRAVAR(self.path, motivo)
+            except Exception:
+                pass
         baks = sorted((f for f in os.listdir(backup_dir) if f.startswith('ML_') and f.endswith('.bak')),
                       key=lambda f: os.path.getmtime(os.path.join(backup_dir, f)))
         for f in baks[:-30]:
@@ -1075,6 +1080,7 @@ def preparar_listas(data: bytearray, mudancas, team_id=None):
 
 
 TRAVA = None          # função(caminho) -> motivo para não gravar agora, ou None (o app define)
+AO_GRAVAR = None      # função(caminho, motivo) chamada depois de uma gravação conferida (o app avisa na tela, 4.48)
 
 
 def anotar_backup(bk, car, motivo):

@@ -304,6 +304,7 @@ class App:
         self.aovivo = aovivo.Monitor(lambda: CFG.get('pasta_jogo'), self.ao_vivo_evento, log=log)
         self.aovivo.start()
         savedata.TRAVA = self.trava_gravacao
+        savedata.AO_GRAVAR = lambda caminho, motivo: self.evento_jogo('save', motivo)
         if CFG.get('ao_vivo', True) and CFG.get('pasta_jogo') and os.path.isdir(CFG.get('pasta_jogo', '')):
             try:
                 aovivo.instalar(CFG.get('pasta_jogo', ''), os.path.join(DATA, 'backups_save'), log)
@@ -1773,6 +1774,17 @@ class App:
             return
         self._card_tent = time.time()
         self._card_proc = card_pes.iniciar(DATA, log)
+
+    def evento_jogo(self, tipo, texto):
+        """4.48: cada coisa que o app mexe no jogo (gravou no save / aplicou no jogo aberto) vira um evento curto que a
+        tela mostra com um som próprio. Fica só na memória (últimos 30)."""
+        ev = getattr(self, 'eventos_jogo', None)
+        if ev is None:
+            ev = self.eventos_jogo = []
+        n = (ev[-1]['n'] + 1) if ev else int(time.time())
+        t = (texto or '').strip()
+        ev.append({'n': n, 'tipo': tipo, 'hora': time.strftime('%H:%M:%S'), 'texto': t[:1].upper() + t[1:]})
+        del ev[:-30]
 
     def cards_auxiliar(self):
         """Durante a partida: o auxiliar sugere trocar quem chegou ao jogo com desgaste acumulado (risco VERMELHO no
@@ -3270,6 +3282,7 @@ class App:
         st['vivo_hist'] = reg[-40:]
         if ok:
             log('jogo aberto: aplicado na memória:', lote['motivo'], r.get('linhas'))
+            self.evento_jogo('jogo', lote['motivo'])
             self.status['aviso'] = (f"{lote['motivo'][:1].upper()}{lote['motivo'][1:]}: já valeu no jogo aberto. "
                                     'Pode seguir jogando e salvar normalmente; não precisa recarregar a carreira.')
             pl = [x for x in r.get('linhas') or [] if x.startswith('plano gravados')]
@@ -4362,6 +4375,7 @@ class App:
             empresas.append({'nome': n, **e, 'global': sim.e_global(n, e), 'ref': sim.REFERENCIAS.get(n)})
         return {
             'pronto': self.state is not None, 'versao': VERSAO,
+            'eventos_jogo': (getattr(self, 'eventos_jogo', None) or [])[-12:],
             'config': {'problemas': config_status(), 'pasta_jogo': CFG.get('pasta_jogo', ''),
                        'pasta_saves': CFG.get('pasta_saves', ''), 'pasta_logos': CFG.get('pasta_logos', ''),
                        'tecnico_nome': CFG.get('tecnico_nome', ''), 'primeira': not CFG.get('configurado')},

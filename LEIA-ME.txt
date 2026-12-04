@@ -1305,3 +1305,13 @@ VERSÃO 4.47.2 · card do auxiliar também para quem chega a 25%
 - Além de quem já vinha desgastado (vermelho), o card agora aparece para QUALQUER jogador de linha que chegue a 25%
   de energia ou menos durante a partida: é o limite físico, risco alto de lesão.
 - Continua uma vez por jogador por partida, nunca para o goleiro e nada depois dos 88 minutos.
+
+VERSÃO 4.48.0 · sons com explicação e mensagens mais fáceis de achar
+- Cada vez que o app mexe no jogo, toca um som e aparece um aviso dizendo o quê:
+  · 2 toques graves (descendo) = 💾 gravou no save (ex.: "Gravado no save: dinheiro (patrocínio, multas, gastos)");
+  · 3 toques subindo = 🎮 aplicou no jogo aberto (ex.: "Aplicado no jogo aberto: moral de 27 jogadores");
+  · 2 toques agudos = ✉️ mensagem nova, agora com quem mandou e o assunto (antes dizia sempre "patrocinador").
+- Passe o mouse no sininho 🔔 (canto de cima) para lembrar o que é cada som; clique nele para ligar/desligar.
+- Sistema > Jogo aberto: lista "Últimas mudanças no jogo" com a hora de cada uma.
+- O número na Mídia (menu lateral) é de mensagens sem ler: clicar em Mídia agora abre direto as Mensagens, e o botão
+  "Mensagens" mostra a contagem em vermelho.
