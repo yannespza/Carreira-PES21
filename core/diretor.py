@@ -32,9 +32,32 @@ def _temporada(dia):
     return dia.year if dia.month >= 6 else dia.year - 1
 
 
+COTACAO_REAL = 6.2     # R$ por euro em 2025 (para converter os balanços reais; o jogo usa 4,3)
+PARTE_INVESTIMENTO = 0.25
+
+
+def capacidade_real(state):
+    """4.51: poder de compra pelo balanço real do clube. Em 2025 o Palmeiras faturou R$ 1,7 bi (R$ 602 mi de venda
+    de atletas) e investiu R$ 848 mi em contratações: o investimento líquido ficou perto de 1/4 da receita sem as
+    vendas. As vendas o próprio jogo já põe no orçamento; aqui entra só a parte que vem do caixa do clube."""
+    from . import financas_clubes
+    c = financas_clubes._dados().get(int(state.get('time_id') or -1))
+    if not c or c.get('receita_estimada'):
+        return None
+    sem_vendas = max(0, (c.get('receita_2025_mi') or 0) - (c.get('vendas_atletas_2025_mi') or 0))
+    return {'receita': c['receita_2025_mi'] * 1e6 / COTACAO_REAL, 'vendas': (c.get('vendas_atletas_2025_mi') or 0) * 1e6 / COTACAO_REAL,
+            'capacidade': sem_vendas * 1e6 * PARTE_INVESTIMENTO / COTACAO_REAL,
+            'receita_brl_mi': c['receita_2025_mi'], 'vendas_brl_mi': c.get('vendas_atletas_2025_mi') or 0}
+
+
 def capacidade(state):
     """Quanto o clube consegue tirar do caixa para o futebol numa temporada (verba extra), em euros."""
     from . import ranking
+    din = state.get('dinheiro') or {}
+    real = capacidade_real(state)
+    if real:
+        base = real['capacidade'] + ((din.get('rec_patrocinio') or 0) + (din.get('rec_socios') or 0)) * 0.05
+        return int(max(300_000, round(base / 50_000) * 50_000))
     c = ranking.CLUBES.get(state.get('time_id'))
     if c:
         base = c[3] * 1e6 * 0.12 + c[4] * 25_000
@@ -414,7 +437,7 @@ class Diretor:
     def view(self):
         din = self.s.get('dinheiro') or {}
         return {'perfil': self.perfil, 'perfil_txt': self.p['diretor']['perfil_txt'], 'nome': self.p['diretor']['nome'],
-                'capacidade': capacidade(self.s), 'confianca': self._conf(), 'tecnico': _perfil_tecnico(self.s),
+                'capacidade': capacidade(self.s), 'capacidade_real': capacidade_real(self.s), 'confianca': self._conf(), 'tecnico': _perfil_tecnico(self.s),
                 'espera_aporte': self.espera('aporte'), 'espera_mover': self.espera('mover'),
                 'aberto': self.em_aberto(), 'pedidos': self.d['pedidos'][-8:][::-1],
                 'compromissos': self.d['compromissos'][-10:][::-1],

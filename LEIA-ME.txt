@@ -1321,6 +1321,17 @@ VERSÃO 4.48.1 · atualização não trava mais no limite do GitHub
   acabava e o botão de atualizar sumia sem avisar. Agora a consulta fica guardada por 15 minutos e, se o limite acabar,
   o app usa outro caminho do GitHub para conferir e baixar a versão nova.
 
+VERSÃO 4.51.0 · valores reais da América do Sul, euros ao lado e poder de compra pelo balanço real
+- Jogadores de clubes da América do Sul agora valem o que valem no mercado real (Transfermarkt 2026): cada liga tem o
+  valor total e o jogador mais caro de verdade (Brasileirão ~€ 1,8 bi e mais caro € 35 mi; Argentina ~€ 990 mi e
+  € 11 mi; Bolívia ~€ 92 mi e ~€ 2 mi...). Dentro da liga a ordem vem do jogo (CGJ, idade) e do tamanho do clube.
+  Acabou jogador de time pequeno custando 50 mi. O cartão diz 'valor de mercado real da liga'.
+- O CGJ estimado dos jogadores de outros clubes vinha um pouco alto; agora é acertado comparando com o seu elenco.
+- Valores aparecem na moeda do jogo e, ao lado, em euros (ex.: R$ 79,1 mi (€ 18,4 mi)), na tela e nas mensagens.
+- Verba extra da diretoria pelo balanço real do clube: cerca de 1/4 do faturamento sem as vendas de atletas (como o
+  investimento líquido do Palmeiras em 2025). Palmeiras: € 48 mi por temporada (antes € 30,9 mi). O dinheiro das
+  vendas o próprio jogo já põe no orçamento de transferências.
+
 VERSÃO 4.50.1 · posição de cada jogador na lista do diretor
 - Na lista 'Falta verba' cada negociação mostra a posição e o CGJ do jogador, quantos o elenco tem nessa posição e o
   melhor CGJ de lá, e se ele chega como titular ou para compor o grupo. Posição com só 1 jogador (ou nenhum) fica em

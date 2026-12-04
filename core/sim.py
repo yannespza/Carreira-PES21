@@ -171,7 +171,10 @@ def moeda():
 
 def fmt_eur(v):
     sim_, taxa = moeda()
-    return sim_ + ' ' + f'{int(round(v * taxa)):,}'.replace(',', '.')
+    txt = sim_ + ' ' + f'{int(round(v * taxa)):,}'.replace(',', '.')
+    if taxa != 1:                      # 4.51: na moeda do jogo e, ao lado, em euros
+        txt += ' (€ ' + f'{int(round(v)):,}'.replace(',', '.') + ')'
+    return txt
 
 
 def fmt_data(d):

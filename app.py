@@ -3495,7 +3495,24 @@ class App:
         except Exception:
             log(traceback.format_exc())
         cgj_meu = {j['id']: j.get('cgj') for j in (self.elenco or [])}
+        # 4.51: o CGJ estimado pelos atributos sai mais alto que o CGJ de verdade; acerta pela diferença no nosso
+        # elenco (onde os dois são conhecidos), para os outros clubes ficarem na mesma régua
+        dif_cgj = []
+        for j in self.elenco or []:
+            f = jogadores.ficha(savedata.FICHAS.get(j['id']))
+            n = nomes.get(j['id']) or {}
+            if f and j.get('cgj'):
+                e = mercado.cgj_estimado(f, n.get('pos') or j.get('pos'))
+                if e:
+                    dif_cgj.append(e - j['cgj'])
+        ajuste_cgj = sorted(dif_cgj)[len(dif_cgj) // 2] if len(dif_cgj) >= 10 else 0
+        if ajuste_cgj:
+            log('mercado: CGJ estimado acertado em', -ajuste_cgj, 'pela comparação com', len(dif_cgj), 'do elenco')
         pool, com_clube = [], set()
+
+        def _cgj_est(f, pos):
+            e = mercado.cgj_estimado(f, pos)
+            return max(40, e - ajuste_cgj) if e else e
 
         def jogador(pid, tid, clube):
             n = nomes.get(pid) or {}
@@ -3505,7 +3522,7 @@ class App:
             pos = n.get('pos') or ''
             idade = (f.get('idade_base') + anos) if f.get('idade_base') else None
             return {'id': pid, 'nome': n.get('nome') or f'Jogador {pid}', 'pos': pos, 'idade': idade,
-                    'cgj': cgj_meu.get(pid) or mercado.cgj_estimado(f, pos), 'time_id': tid, 'clube': clube,
+                    'cgj': cgj_meu.get(pid) or _cgj_est(f, pos), 'time_id': tid, 'clube': clube,
                     'estilo': f.get('estilo'), 'stats': stats.get(pid) or {}, 'aptidoes': f.get('posicoes') or {},
                     'pe': f.get('pe'), 'habilidades': f.get('habilidades') or []}
         for tid, nome in clubes.items():
@@ -3554,6 +3571,11 @@ class App:
                         j.update(valor_jogo=x['valor'], salario_jogo=x['salario'], dias_lesao=x['dias'])
                         reais.append(j)
             pool = reais
+        try:
+            n_cal = mercado.calibrar_valores(pool, self.mapa)
+            log('mercado: valores na régua real da América do Sul para', n_cal, 'jogadores')
+        except Exception:
+            log(traceback.format_exc())
         self._pool_chave, self._pool = chave, pool
         self._partidas_pool = None
         try:

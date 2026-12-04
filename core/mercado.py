@@ -179,12 +179,103 @@ def momento(j):
 
 
 def valor_momento(j):
-    """Valor de mercado: o do próprio jogo quando o PES está aberto (valor_jogo); senão a estimativa pelo CGJ.
-    A fase do jogador mexe um pouco (±15%) sobre o valor do jogo."""
+    """Valor de mercado: na América do Sul, o da régua real da liga (valor_ref, 4.51); senão o do próprio jogo
+    quando o PES está aberto (valor_jogo); senão a estimativa pelo CGJ. A fase do jogador mexe um pouco."""
     f, por = momento(j)
+    if j.get('valor_ref'):                       # 4.51: régua real da liga sul-americana
+        return int(round(j['valor_ref'] * (1 + (f - 1) * 0.5), -4)), f, por
     if j.get('valor_jogo'):
         return int(round(j['valor_jogo'] * (1 + (f - 1) * 0.5), -4)), f, por
     return int(round(valor_base(j.get('cgj'), j.get('idade')) * f, -4)), f, por
+
+
+# ---------------------------------------------------------------- 4.51: valores reais da América do Sul
+# Transfermarkt 2026 (valor total da liga em euros, clubes da 1ª divisão, jogador mais caro). Fontes: Lance!,
+# Valora Analitik, Bolavip, El Salvador/Transfermarkt, Página Millonaria, Diário do Nordeste, MKT Esportivo.
+# 'est' = número estimado (a fonte não trazia o jogador mais caro ou a liga inteira).
+LIGAS_REAIS = {
+    ('Brasil', 'Serie A'): (1_800_000_000, 20, 35_000_000),
+    ('Brasil', 'Serie B'): (250_000_000, 20, 8_000_000),
+    ('Brasil', 'Serie C'): (50_000_000, 20, 800_000),        # est: clubes de ~€2,5 mi, mais caro ~€0,6 mi
+    ('Brasil', 'Serie D'): (25_000_000, 28, 400_000),        # est
+    ('Argentina', ''): (990_000_000, 30, 11_000_000),
+    ('Colômbia', ''): (207_000_000, 20, 5_000_000),          # mais caro: est
+    ('Chile', ''): (177_000_000, 16, 4_000_000),             # mais caro: est
+    ('Uruguai', ''): (168_000_000, 16, 4_500_000),           # mais caro: est
+    ('Equador', ''): (170_000_000, 16, 6_000_000),           # mais caro: est
+    ('Peru', ''): (140_000_000, 18, 3_000_000),              # mais caro: est
+    ('Paraguai', ''): (138_000_000, 12, 4_000_000),          # mais caro: est
+    ('Venezuela', ''): (100_000_000, 14, 2_500_000),         # mais caro: est
+    ('Bolívia', ''): (92_000_000, 16, 2_000_000),            # mais caro: est
+    ('Outros da América', ''): (20_000_000, 4, 1_500_000),   # est
+}
+ELENCO_MEDIO = 28
+
+
+def _liga_real(pais, liga):
+    return LIGAS_REAIS.get((pais, liga or '')) or LIGAS_REAIS.get((pais, ''))
+
+
+def _inv_normal(q):
+    """Inversa da normal padrão (aproximação de Acklam), sem bibliotecas."""
+    import math
+    a = [-39.69683028665376, 220.9460984245205, -275.9285104469687, 138.3577518672690, -30.66479806614716, 2.506628277459239]
+    b = [-54.47609879822406, 161.5858368580409, -155.6989798598866, 66.80131188771972, -13.28068155288572]
+    c = [-0.007784894002430293, -0.3223964580411365, -2.400758277161838, -2.549732539343734, 4.374664141464968, 2.938163982698783]
+    d = [0.007784695709041462, 0.3224671290700398, 2.445134137142996, 3.754408661907416]
+    q = min(max(q, 1e-9), 1 - 1e-9)
+    if q < 0.02425:
+        t = math.sqrt(-2 * math.log(q))
+        return (((((c[0] * t + c[1]) * t + c[2]) * t + c[3]) * t + c[4]) * t + c[5]) / ((((d[0] * t + d[1]) * t + d[2]) * t + d[3]) * t + 1)
+    if q > 1 - 0.02425:
+        return -_inv_normal(1 - q)
+    t = q - 0.5
+    r = t * t
+    return (((((a[0] * r + a[1]) * r + a[2]) * r + a[3]) * r + a[4]) * r + a[5]) * t / \
+        (((((b[0] * r + b[1]) * r + b[2]) * r + b[3]) * r + b[4]) * r + 1)
+
+
+def calibrar_valores(pool, mapa):
+    """Põe em cada jogador de clube sul-americano o valor de mercado na régua real da liga dele ('valor_ref').
+    Dentro da liga a ordem vem do próprio jogo (CGJ e idade) e do peso do clube; os valores seguem a distribuição
+    do Transfermarkt (média por jogador = valor da liga ÷ elencos, o mais caro = o mais caro de verdade)."""
+    import math
+    grupos = {}
+    for j in pool:
+        tid = j.get('time_id')
+        if tid is None or not j.get('cgj'):
+            continue
+        reg, pais, liga = local_do_time(mapa, tid)
+        if reg != 'América do Sul':
+            continue
+        ref = _liga_real(pais, liga)
+        if not ref:
+            continue
+        grupos.setdefault((pais, liga), (ref, []))[1].append(j)
+    n_cal = 0
+    for (pais, liga), ((total, n_times, topo), js) in grupos.items():
+        if len(js) < 20:
+            continue
+        base = {j['id']: math.log(max(valor_base(j['cgj'], j.get('idade')), 10_000)) for j in js}
+        por_clube = {}
+        for j in js:
+            por_clube.setdefault(j['time_id'], []).append(base[j['id']])
+        forca = {t: sum(sorted(v, reverse=True)[:14]) / min(14, len(v)) for t, v in por_clube.items()}
+        media_f = sum(forca.values()) / len(forca)
+        # o clube pesa: o mesmo jogador vale mais num grande do que num pequeno (como no Transfermarkt)
+        nota = sorted(js, key=lambda j: -(base[j['id']] + 0.6 * (forca[j['time_id']] - media_f)))
+        n = len(nota)
+        media = total / (n_times * ELENCO_MEDIO)
+        z_top = _inv_normal(1 - 0.5 / n)
+        dif = math.log(topo) - math.log(media)
+        disc = z_top * z_top - 2 * dif
+        sig = z_top - math.sqrt(disc) if disc > 0 else z_top
+        mu = math.log(media) - sig * sig / 2
+        for i, j in enumerate(nota):
+            z = _inv_normal(1 - (i + 0.5) / n)
+            j['valor_ref'] = int(max(10_000, round(math.exp(mu + sig * z), -4)))
+            n_cal += 1
+    return n_cal
 
 
 # ---------------------------------------------------------------- caixa dos clubes
@@ -296,7 +387,7 @@ def custo_estimado(j, ctx):
             pedida *= 0.45               # contrato acabando: o clube prefere vender barato a perder de graça
         elif meses <= 12:
             pedida *= 0.75
-    sal = max(valor * 0.13, 80_000)
+    sal = max(valor * 0.13, 30_000 if j.get('valor_ref') else 80_000)
     if j.get('salario_jogo'):
         sal = max(sal * 0.5, j['salario_jogo'] * 1.15)   # para mudar, quer ganhar um pouco mais do que ganha
     if local_do_time(ctx.get('mapa'), j['time_id'])[0] == 'Europa':
@@ -377,8 +468,17 @@ def viabilidade(j, ctx):
     return p, None
 
 
+def _eur1(v, simb='€'):
+    return f'{simb} {v / 1e6:.1f} mi'.replace('.', ',') if abs(v) >= 1e6 else f'{simb} {v / 1e3:.0f} mil'
+
+
 def _eur(v):
-    return f'€ {v / 1e6:.1f} mi'.replace('.', ',') if v >= 1e6 else f'€ {v / 1e3:.0f} mil'
+    """Na moeda do app (a do jogo) e, ao lado, em euros (4.51)."""
+    from .sim import moeda
+    simb, taxa = moeda()
+    if taxa == 1:
+        return _eur1(v)
+    return f'{_eur1(v * taxa, simb)} ({_eur1(v)})'
 
 
 def chance(meu_tid, j, pool_clube):
@@ -494,7 +594,7 @@ def _cartao(j, ctx, extra=None):
             'regiao': reg, 'pais': pais, 'liga': liga, 'estilo': j.get('estilo'), 'pe': j.get('pe'),
             'habilidades': j.get('habilidades') or [], 'aptidoes': j.get('aptidoes') or {},
             'stats': j.get('stats') or {}, 'momento': f, 'momento_por': por, 'valor': custo, 'salario': sal,
-            'valor_do_jogo': bool(j.get('valor_jogo')), 'na_lista': j.get('na_lista'), 'dias_lesao': j.get('dias_lesao'),
+            'valor_do_jogo': bool(j.get('valor_jogo')) and not j.get('valor_ref'), 'valor_real': bool(j.get('valor_ref')), 'na_lista': j.get('na_lista'), 'dias_lesao': j.get('dias_lesao'),
             'contrato_ate': j.get('contrato_ate'), 'rival': eh_rival(j, ctx),
             'empresta': j.get('time_id') is not None and (not eh_rival(j, ctx) or (j.get('idade') or 99) <= IDADE_EMPRESTIMO_RIVAL),
             'chance': c, 'chance_texto': chance_texto(c) if c else 'Fora de alcance', 'nao': nao, **(extra or {})}
