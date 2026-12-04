@@ -1321,6 +1321,11 @@ VERSÃO 4.48.1 · atualização não trava mais no limite do GitHub
   acabava e o botão de atualizar sumia sem avisar. Agora a consulta fica guardada por 15 minutos e, se o limite acabar,
   o app usa outro caminho do GitHub para conferir e baixar a versão nova.
 
+VERSÃO 4.50.1 · posição de cada jogador na lista do diretor
+- Na lista 'Falta verba' cada negociação mostra a posição e o CGJ do jogador, quantos o elenco tem nessa posição e o
+  melhor CGJ de lá, e se ele chega como titular ou para compor o grupo. Posição com só 1 jogador (ou nenhum) fica em
+  destaque, para ajudar a decidir o que é mais urgente. A mensagem do diretor traz o mesmo.
+
 VERSÃO 4.50.0 · o diretor confere os salários antes de contratar
 - O quadro da Diretoria de futebol agora confere também a folha: soma os salários pedidos pelos jogadores em negociação e compara com a verba de salários livre (já descontando quem vai chegar).
 - Só sugere remanejar dos salários o que sobra depois de pagar quem chega. Se a folha não aguenta, sugere verba extra ao presidente e parte dela vai direto para os salários.

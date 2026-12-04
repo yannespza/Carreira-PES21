@@ -767,7 +767,16 @@ def _cem_mil(v, cima=True):
     return int((-(-v // 100_000) if cima else v // 100_000) * 100_000)
 
 
-def plano_verba(m, orcamento, salario_livre=None, dinheiro=None, capacidade=None):
+def _no_elenco(elenco, pos):
+    """4.50.1: quantos o elenco tem na posição e o melhor CGJ (para ver qual contratação é mais urgente)."""
+    if elenco is None or not pos:
+        return {}
+    da_pos = [j for j in elenco if j.get('pos') == pos]
+    cgjs = [j['cgj'] for j in da_pos if j.get('cgj')]
+    return {'no_elenco': len(da_pos), 'melhor_cgj': max(cgjs) if cgjs else None}
+
+
+def plano_verba(m, orcamento, salario_livre=None, dinheiro=None, capacidade=None, elenco=None):
     """4.49: quando as negociações abertas, somadas, passam da verba de transferências livre. A ordem é a da resposta
     prevista, que é a ordem em que o diretor fecha e reserva o dinheiro; 'cabe' diz quem ainda cabe nessa ordem.
     4.50: confere também os salários (verba de salários livre do jogo menos os já fechados), só sugere remanejar o
@@ -798,7 +807,9 @@ def plano_verba(m, orcamento, salario_livre=None, dinheiro=None, capacidade=None
             if resto_sal is not None:
                 resto_sal -= sal
         itens.append({'id': n['id'], 'nome': n['jogador']['nome'], 'clube': n['jogador'].get('clube') or '',
-                      'pos': n.get('para'), 'previsto': n['previsto'], 'custo': n['custo'], 'salario': sal, 'cabe': cabe,
+                      'pos': n.get('para'), 'pos_nome': NOME_POS.get(n.get('para'), n.get('para') or ''),
+                      'cgj': n['jogador'].get('cgj'), 'idade': n['jogador'].get('idade'), **_no_elenco(elenco, n.get('para')),
+                      'previsto': n['previsto'], 'custo': n['custo'], 'salario': sal, 'cabe': cabe,
                       'falta_de': None if cabe else ('transferencias' if not cabe_t else 'salarios'),
                       'emprestimo': n.get('tipo') == 'emprestimo'})
     falta = _cem_mil(max(0, total - max(livre, 0)))
@@ -832,11 +843,18 @@ def plano_verba(m, orcamento, salario_livre=None, dinheiro=None, capacidade=None
 def _texto_verba(p):
     def linha(i, x):
         sal = f" + salário de {_eur(x['salario'])}/ano" if x['salario'] else ''
+        pos = f", {x['pos_nome']}" if x.get('pos_nome') else ''
+        pos += f", CGJ {x['cgj']}" if x.get('cgj') else ''
+        tem = ''
+        if x.get('no_elenco') is not None:
+            tem = (f" · temos {x['no_elenco']} na posição" + (f" (melhor CGJ {x['melhor_cgj']})" if x.get('melhor_cgj') else '')
+                   if x['no_elenco'] else ' · não temos ninguém na posição')
         if x['cabe']:
             ok = 'cabe'
         else:
             ok = 'NÃO cabe (' + ('salários' if x['falta_de'] == 'salarios' else 'transferências') + ')'
-        return f"{i + 1}. {x['nome']} ({x['clube']}): uns {_eur(x['custo'])}{sal}, resposta até {_dbr(x['previsto'])} · {ok}"
+        return (f"{i + 1}. {x['nome']}{pos} ({x['clube']}): uns {_eur(x['custo'])}{sal}, resposta até "
+                f"{_dbr(x['previsto'])}{tem} · {ok}")
     linhas = '\n'.join(linha(i, x) for i, x in enumerate(p['itens']))
     partes = []
     if p['falta']:
@@ -868,9 +886,9 @@ def _texto_verba(p):
     return t
 
 
-def _avisar_verba(m, orcamento, hoje, engine, clube, salario_livre=None, dinheiro=None, capacidade=None):
+def _avisar_verba(m, orcamento, hoje, engine, clube, salario_livre=None, dinheiro=None, capacidade=None, elenco=None):
     """Manda uma vez a lista do diretor quando a soma passa da verba (de novo só se mudarem as negociações)."""
-    p = plano_verba(m, orcamento, salario_livre, dinheiro, capacidade)
+    p = plano_verba(m, orcamento, salario_livre, dinheiro, capacidade, elenco)
     if not p:
         m['plano_verba_aviso'] = None
         return
@@ -990,7 +1008,7 @@ def processar(state, engine, hoje, meu_tid, clube, elenco, orcamento=None, pool_
     for n in m['negociacoes']:
         if n['status'] == 'negociando' and s2d(n['previsto']) <= hoje:
             _resolver_compra(state, m, n, hoje, meu_tid, orc, jan, engine, clube, salario_livre)
-    _avisar_verba(m, orcamento, hoje, engine, clube, salario_livre, dinheiro, capacidade)
+    _avisar_verba(m, orcamento, hoje, engine, clube, salario_livre, dinheiro, capacidade, elenco)
     for p in m['propostas']:
         if p['status'] == 'consulta' and s2d(p['prazo']) < hoje:
             p['status'], p['motivo'] = 'expirada', 'O técnico não respondeu a tempo; a diretoria recusou.'
@@ -1016,7 +1034,7 @@ def processar(state, engine, hoje, meu_tid, clube, elenco, orcamento=None, pool_
 
 
 # ---------------------------------------------------------------- tela
-def view(state, hoje, orcamento=None, salario_livre=None, dinheiro=None, capacidade=None):
+def view(state, hoje, orcamento=None, salario_livre=None, dinheiro=None, capacidade=None, elenco=None):
     m = _m(state)
     jan = janela(state, hoje)
     neg = m['negociacoes']
@@ -1032,5 +1050,5 @@ def view(state, hoje, orcamento=None, salario_livre=None, dinheiro=None, capacid
         'propostas_passadas': [p for p in m['propostas'] if p['status'] in ('recusada', 'expirada')][-6:][::-1],
         'prioridades': m.get('prioridades') or [], 'listados': m.get('listados') or [],
         'busca': m.get('busca'), 'observados': (m.get('observados') or [])[::-1],
-        'plano_verba': plano_verba(m, orcamento, salario_livre, dinheiro, capacidade),
+        'plano_verba': plano_verba(m, orcamento, salario_livre, dinheiro, capacidade, elenco),
     }

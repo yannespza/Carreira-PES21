@@ -3768,7 +3768,7 @@ class App:
         try:
             din = st.get('dinheiro') or {}
             v = mercado.view(st, sim.s2d(st['data']) if st.get('data') else None, din.get('orc_transf'),
-                             din.get('orc_salario'), din, self._capacidade_dir())
+                             din.get('orc_salario'), din, self._capacidade_dir(), self.elenco)
             v['efetivar'] = 'nao' if not CFG.get('efetivar_transferencias', True) else 'sim' if 'transferencia' in CFG.get('gravacoes_confirmadas', []) else \
                 'teste' if self.no_slot_teste() else 'nao'
             v['no_teste'] = bool(self.no_slot_teste())
