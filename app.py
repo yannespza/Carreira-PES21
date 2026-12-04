@@ -278,6 +278,8 @@ def team_names():
 # gravações que você já conferiu no PES (não precisam mais passar pelo espaço de teste)
 CONFIRMADAS_NO_JOGO = ['formacao', 'lesao_jogo', 'bola_parada']   # formação (21/11), lesão e capitão/batedores (03/12/2026)
 
+CARD_ESGOTADO = 25   # energia em campo (%) a partir da qual o auxiliar avisa qualquer jogador (4.47.2)
+
 class App:
     def __init__(self):
         self.logos = LogoBank(APP_DIR, CFG.get('pasta_logos', ''))
@@ -1774,8 +1776,8 @@ class App:
 
     def cards_auxiliar(self):
         """Durante a partida: o auxiliar sugere trocar quem chegou ao jogo com desgaste acumulado (risco VERMELHO no
-        departamento físico) quando a energia de verdade cai a 65% ou menos. Um card por jogador por partida e no
-        mínimo 25 s entre um card e outro."""
+        departamento físico) quando a energia de verdade cai a 65% ou menos, e qualquer jogador de linha que chegue a
+        CARD_ESGOTADO (25%) ou menos. Um card por jogador por partida e no mínimo 25 s entre um card e outro."""
         if not CFG.get('card_auxiliar', True) or not self.partida_ao_vivo():
             return
         st = self.state or {}
@@ -1802,19 +1804,25 @@ class App:
         # 4.47.1 (pedido do usuário): só os casos graves. Entra quem o departamento físico já marcou em VERMELHO
         # antes do jogo (desgaste acumulado dos jogos anteriores); cansaço só da partida não gera aviso.
         # Cada jogador aparece uma vez por partida.
+        # 4.47.2 (pedido do usuário): também quem chega a 25% ou menos na própria partida, mesmo tendo entrado bem
+        # (Piquerez 11/02/2027 entrou verde, terminou com 17% e se lesionou sem card).
         cand = []
         for e, pid in campo:
             if (el.get(pid) or {}).get('pos') == 'GL' or str(pid) in C['avisados']:
                 continue
             r = snap.get(str(pid))
-            if not isinstance(r, dict) or r.get('nivel') != 'vermelho' or e > 65:
+            vermelho = isinstance(r, dict) and r.get('nivel') == 'vermelho' and e <= 65
+            if not vermelho and e > CARD_ESGOTADO:
                 continue
-            cand.append((e, pid))
+            cand.append((e, pid, vermelho))
         if not cand:
             return
-        e, pid = min(cand)
-        txt = (f'Energia {e}% e já vinha desgastado: risco alto de lesão, troque agora.' if e <= 45 else
-               f'Energia {e}% e já vinha desgastado dos jogos anteriores: risco alto de lesão, sugiro trocar.')
+        e, pid, vermelho = min(cand)
+        if not vermelho:
+            txt = f'Energia {e}%: está no limite físico, risco alto de lesão. Troque agora.'
+        else:
+            txt = (f'Energia {e}% e já vinha desgastado: risco alto de lesão, troque agora.' if e <= 45 else
+                   f'Energia {e}% e já vinha desgastado dos jogos anteriores: risco alto de lesão, sugiro trocar.')
         C['avisados'][str(pid)] = e
         C['ult'] = time.time()
         nome = (el.get(pid) or {}).get('nome') or self._nome(pid)

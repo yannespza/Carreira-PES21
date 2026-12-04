@@ -1300,3 +1300,8 @@ VERSÃO 4.47.1 · card do auxiliar só nos casos graves
   acumulado dos jogos anteriores, risco alto de lesão), quando a energia dele cair a 65% ou menos.
 - Quem só cansou na partida, mas estava bem fisicamente, não gera aviso.
 - Cada jogador aparece no máximo uma vez por partida.
+
+VERSÃO 4.47.2 · card do auxiliar também para quem chega a 25%
+- Além de quem já vinha desgastado (vermelho), o card agora aparece para QUALQUER jogador de linha que chegue a 25%
+  de energia ou menos durante a partida: é o limite físico, risco alto de lesão.
+- Continua uma vez por jogador por partida, nunca para o goleiro e nada depois dos 88 minutos.

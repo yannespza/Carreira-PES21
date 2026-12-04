@@ -1107,7 +1107,7 @@ function rSistema(){const el=$('sisBox');if(!el||!SIS)return;const G=SIS.gravaca
    return `<div class="box"><h3>Jogo aberto <small>aplicar sem recarregar a carreira</small></h3>
    <div class="sislin"><span><i class="dot ${est[0]}"></i><b>${est[1]}</b></span>${V.fila?`<small>${V.fila} na fila</small>`:''}</div>${V.data_jogo?`<div style="font-size:12px;color:var(--mut)">📅 Data lida do jogo: <b>${dt(V.data_jogo)}</b> <small>(${esc(V.datas_jogo||'')})</small></div>`:''}
    <p style="font-size:13px;color:var(--mut);margin-top:8px">${est[2]}</p>
-   <div style="margin-top:10px;font-size:13px">🧑‍💼 <b>Card do auxiliar na partida:</b> aparece sozinho, por 7 s, no canto do HUD do nosso time, só nos casos graves: jogador que já chegou desgastado dos jogos anteriores (vermelho no departamento físico) e caiu a 65% de energia. Uma vez por jogador por partida. Com o PES aberto, teste a posição:
+   <div style="margin-top:10px;font-size:13px">🧑‍💼 <b>Card do auxiliar na partida:</b> aparece sozinho, por 7 s, no canto do HUD do nosso time, só nos casos graves: jogador que já chegou desgastado dos jogos anteriores (vermelho no departamento físico) e caiu a 65% de energia, ou qualquer jogador que chegue a 25% ou menos. Uma vez por jogador por partida. Com o PES aberto, teste a posição:
      <button class="ghost" onclick="cardTeste('esq')">Testar (jogando em casa)</button> <button class="ghost" onclick="cardTeste('dir')">Testar (fora)</button></div>
    <details style="margin-top:8px"><summary style="cursor:pointer;font-size:13px"><b>O que cada coisa pede no PES</b></summary>
    <div style="font-size:13px;line-height:1.5;margin-top:6px">
