@@ -135,8 +135,10 @@ def elenco_clube(data, idx):
     return [tuple(struct.unpack_from('<II', data, base + ROSTER + 8 * j)) for j in range(n)]
 
 
-def clube_do_jogador(data, pid, n_clubes=800):
-    """(índice do clube, (id interno, id)) de quem tem o jogador no elenco; None se ninguém ou mais de um."""
+def clube_do_jogador(data, pid, n_clubes=800, tid=None):
+    """(índice do clube, (id interno, id)) de quem tem o jogador no elenco; None se ninguém ou mais de um.
+    Jogador convocado aparece também no elenco da seleção (teste de 03/12: Niclas Eliasson no Internacional e na
+    Suécia): com `tid` (id do clube que o app conhece), vale o elenco desse clube."""
     achados = []
     for i in range(n_clubes):
         if CLUBS + (i + 1) * CLUB_RECORD > len(data):
@@ -144,6 +146,10 @@ def clube_do_jogador(data, pid, n_clubes=800):
         for par in elenco_clube(data, i):
             if par[1] == pid:
                 achados.append((i, par))
+    if tid is not None and len(achados) > 1:
+        doclube = [a for a in achados if (club_ref(data, a[0]) & 0x3FFFFFFF) >> 14 == tid]
+        if len(doclube) == 1:
+            return doclube[0]
     return achados[0] if len(achados) == 1 else None
 
 
@@ -375,10 +381,10 @@ def _livre(usados, ini=0):
 
 
 # ------------------------------------------------------------------ negócios
-def compra(data, meu_idx, pid, valor_euros, salario_euros, fim, hoje, esperar_janela=True, rescisao_euros=0):
+def compra(data, meu_idx, pid, valor_euros, salario_euros, fim, hoje, esperar_janela=True, rescisao_euros=0, de_tid=None):
     """Remendos [(posição, bytes)] de uma compra acertada: o jogador chega em `chegada` (amanhã, ou a abertura da
     janela). O dinheiro NÃO é descontado aqui (o app desconta junto, no mesmo save)."""
-    achado = clube_do_jogador(data, pid)
+    achado = clube_do_jogador(data, pid, tid=de_tid)
     if not achado:
         raise Recusado('jogador não está em exatamente um elenco (sem clube, seleção ou repetido)')
     vend_idx, (iid, _) = achado

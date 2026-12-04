@@ -2702,6 +2702,10 @@ class App:
             return
         m = mercado._m(st)
         g = gestao_elenco._g(st)
+        for n in m['negociacoes']:
+            # 4.38.1: recusado só porque o jogador também estava convocado (elenco da seleção): tenta de novo
+            if 'exatamente um elenco' in str((n.get('no_jogo') or {}).get('motivo') or ''):
+                n.pop('no_jogo', None)
         compras = [n for n in m['negociacoes'] if n['status'] in ('acertada', 'pronta') and not n.get('no_jogo')]
         vendas = [p for p in m['propostas'] if p['status'] in ('aprovada', 'pronta') and not p.get('no_jogo')]
         saidas = [e for e in g['emprestimos'] if e['status'] in ('acertado', 'pronta') and not e.get('no_jogo')]
@@ -2748,14 +2752,15 @@ class App:
                     raise negocios_ml.Recusado('clube não achado no save')
                 custo = int(n.get('custo') or 0)
                 if emp:
-                    achado = negocios_ml.clube_do_jogador(d, j['id'])
+                    achado = negocios_ml.clube_do_jogador(d, j['id'], tid=j.get('time_id'))
                     if not achado:
                         raise negocios_ml.Recusado('jogador não está em um clube só')
                     rem, info = negocios_ml.emprestimo(d, meu, j['id'], achado[0], False, custo, fim_temp, hoje)
                 else:
                     anos = 1 if (j.get('idade') or 0) >= 32 else 2
                     sal = max(int(n.get('salario') or 0), 30_000)
-                    rem, info = negocios_ml.compra(d, meu, j['id'], custo, sal, dt.date(fim_temp.year + anos, 8, 31), hoje)
+                    rem, info = negocios_ml.compra(d, meu, j['id'], custo, sal, dt.date(fim_temp.year + anos, 8, 31), hoje,
+                                                   de_tid=j.get('time_id'))
                 negocios_ml.aplicar(d, rem)
                 if custo:
                     car.debitar(custo)

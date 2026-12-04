@@ -1126,3 +1126,7 @@ VERSÃO 4.38.0 · negócio gravado com o PES no menu principal, regra dos rivais
   bem jovem (até 21 anos). Os cartões do mercado mostram o selo "rival".
 - Experimento: durante as partidas o módulo do app anota quem fez cada gol e lê os jogadores em campo a cada ~15 s
   (arquivos partida_gols.txt e partida_jogadores.bin em GOGOSZ\AppCarreira), para achar a energia ao vivo.
+
+VERSÃO 4.38.1 · jogador convocado
+- Teste de 03/12: a compra do Niclas Eliasson foi recusada porque ele aparece também no elenco da seleção da Suécia.
+  Agora o app usa o elenco do clube dele. Negócios recusados por isso são tentados de novo sozinhos.
