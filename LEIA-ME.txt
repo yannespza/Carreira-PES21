@@ -1242,3 +1242,12 @@ VERSÃO 4.43.1 · placar certo nos posts ao vivo
 - Os posts da torcida durante o jogo mostravam o placar do jogo anterior (no Palmeiras x Chapecoense apareceu
   "Athletico 0 x 3 Palmeiras"). Agora cada post ao vivo leva o placar do momento em que foi escrito. Os posts ao
   vivo antigos ficam sem o quadro do placar.
+
+VERSÃO 4.44.0 · altitude de verdade
+- Jogo fora na altitude (2.500 m ou mais): no dia do jogo, com o PES aberto, o app limita a energia do nosso time
+  no jogo: no máximo 86% (de 2.500 m a 3.400 m) ou 78% (acima de 3.400 m, La Paz, El Alto, Potosí, Cusco...).
+  O time cansa mais cedo, e quem termina o jogo sem energia entra no sorteio de lesão muscular (que também fica
+  mais provável na altitude).
+- O dono da casa, adaptado, entra mais forte: +1 de força, +2 acima de 3.400 m.
+- Viagem antecipada (aclimatação) quase anula o efeito: acima de 3.400 m o time ainda entra com no máximo 93%.
+- Aba Jogo > Fadiga mostra o limite de energia; o auxiliar lembra da altitude no conselho do intervalo.

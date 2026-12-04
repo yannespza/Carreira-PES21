@@ -10,7 +10,9 @@
 - Quem estava no vermelho e jogou: sorteio de lesão muscular (12% a 30%, vezes o fator de altitude, no máximo 2 por jogo) no
   processamento depois do jogo; a lesão vai para o departamento médico do app.
 - O efeito em campo (força do time) vai pelo módulo AppCarreiraForca.lua: o adversário ganha +1 ou +2 de força
-  quando o grupo está muito desgastado ou na altitude. Mesmo mecanismo do Dynamic_Difficulty do patch.
+  quando o grupo está muito desgastado ou na altitude (+2 acima de 3.400 m).
+- 4.44: na altitude o nosso time entra em campo com a energia limitada (86% de 2.500 m, 78% de 3.400 m; 93% se
+  aclimatou acima de 3.400 m): cansa antes no jogo, e a energia baixa no apito final pesa no risco de lesão. Mesmo mecanismo do Dynamic_Difficulty do patch.
 
 Logística (jogos fora): voo comercial (barato), voo fretado (metade do desgaste da viagem), viagem antecipada
 (só altitude ≥ 2.500 m; anula a altitude, custa caro e tira um pouco de moral pela semana fora).
@@ -84,6 +86,20 @@ def carga_jogo(clube_nome, mandante_nome, data, chave, fora, logistica='comercia
         else:
             mot.append('altitude anulada pela aclimatação')
     return {'pontos': pts, 'motivos': mot, 'km': km, 'altitude': alt, 'fator_alt': fator_alt, 'clima': c}
+
+
+def teto_altitude(carga):
+    """4.44: energia máxima com que o nosso time entra em campo na altitude (vai para o PES pela energia de jogo).
+    O dono da casa já é adaptado e não perde nada; a aclimatação (chegar dias antes) quase zera o efeito.
+    Devolve (teto %, motivo) ou (None, None)."""
+    alt = (carga or {}).get('altitude') or 0
+    if alt < 2500:
+        return None, None
+    if (carga or {}).get('fator_alt', 1) > 1:
+        return (78, f'altitude de {alt} m') if alt >= 3400 else (86, f'altitude de {alt} m')
+    if any('aclimata' in m for m in (carga or {}).get('motivos') or []):
+        return (93, f'altitude de {alt} m (aclimatados)') if alt >= 3400 else (None, None)
+    return None, None
 
 
 def energia_recente(energia_partidas, pid, hoje, dias=3):
@@ -220,5 +236,7 @@ def forca_adversario(riscos, titulares_ids, carga_prox):
     if vermelhos >= 3 or vermelhos * 2 + amarelos >= 8:
         f += 1; motivos.append(f'{vermelhos} titulares no limite físico')
     if carga_prox and carga_prox.get('fator_alt', 1) > 1:
-        f += 1; motivos.append(f"altitude de {carga_prox['altitude']} m")
+        # 4.44: acima de 3.400 m o dono da casa, adaptado, cresce ainda mais
+        f += 2 if carga_prox['altitude'] >= 3400 else 1
+        motivos.append(f"adaptado à altitude de {carga_prox['altitude']} m")
     return min(2, f), motivos

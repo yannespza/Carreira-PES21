@@ -776,6 +776,7 @@ class App:
         cp = fadiga.carga_jogo(self.clube(), nomes.get(prox['m']) or prox.get('mn', ''), prox['data'],
                                f"{prox['m']}x{prox['v']}", fora, lg)
         md['carga_prox'] = {k: v for k, v in cp.items() if k != 'clima'}
+        md['altitude_energia'] = dict(zip(('teto', 'motivo'), fadiga.teto_altitude(cp)))
         md['logistica'] = {'escolha': lg if fora else None, 'fora': fora, 'km': cp['km'], 'altitude': cp['altitude'],
                            'opcoes': {k: {**v, 'custo': fadiga.custo_logistica(cp['km'], k)} for k, v in fadiga.LOGISTICA.items()
                                       if k != 'aclimatacao' or cp['altitude'] >= 2500}}
@@ -802,20 +803,23 @@ class App:
                 cp = fadiga.carga_jogo(self.clube(), nomes.get(prox['m']) or prox.get('mn', ''), prox['data'],
                                        f"{prox['m']}x{prox['v']}", fora, lg)
                 md['carga_prox'] = {k: v for k, v in cp.items() if k != 'clima'}
+                md['altitude_energia'] = dict(zip(('teto', 'motivo'), fadiga.teto_altitude(cp)))
                 md['logistica']['escolha'] = tipo
             except Exception:
                 log(traceback.format_exc())
         md['logistica']['motivo_auto'] = (st.get('logistica_auto') or {}).get(prox['data'])
+        F['altitude_prox'] = {'data': prox['data'], **md['altitude_energia']}
         # dia de jogo, PES aberto: o desgaste do app vira energia de verdade em campo (só baixa, uma vez por jogo)
         try:
             viva = getattr(self, 'energia_viva', None) or {}
             if viva and st.get('data') == prox['data'] and CFG.get('fadiga_energia', True) \
                     and (st.get('fadiga') or {}).get('energia_jogo') != prox['data']:
                 teto = {'vermelho': 80, 'amarelo': 90}
+                t_alt, _m = fadiga.teto_altitude(cp)        # 4.44: altitude limita o elenco todo
                 pend = st.setdefault('energia_vivo', {})
                 for pid, r in riscos.items():
-                    t = teto.get(r['nivel'])
-                    if t and viva.get(pid) is not None and viva[pid] > t:
+                    t = min(x for x in (teto.get(r['nivel']), t_alt, 101) if x)
+                    if t <= 100 and viva.get(pid) is not None and viva[pid] > t:
                         pend[str(pid)] = t
                 F['energia_jogo'] = prox['data']
                 if pend:
@@ -1704,6 +1708,10 @@ class App:
             nomes = {j['id']: j['nome'] for j in self.elenco or []}
             L.append('Mais cansados: ' + ', '.join(f"{nomes.get(p, p)} ({e}%)" for e, p in caiu[:3]) +
                      '. Pense em trocar quem está abaixo de 50%.')
+        ap = ((self.state or {}).get('fadiga') or {}).get('altitude_prox') or {}
+        if ap.get('teto') and ap.get('data') == (self.state or {}).get('data'):
+            L.append(f"Altitude: o ar pesa no 2º tempo ({ap.get('motivo')}). Troque cedo quem está sem fôlego e "
+                     "segure a bola: correr atrás deles aqui custa caro.")
         a = getattr(self, 'analise_adv', None) or {}
         if a.get('perigo') and a.get('adv') == adv_id:
             L.append(f"No {adv}, o perigo continua sendo {a['perigo'][0]['nome']}.")
