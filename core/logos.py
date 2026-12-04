@@ -1,5 +1,5 @@
 """Lê a pasta de logos do usuário, tira o fundo e guarda uma cópia limpa para o app."""
-import os, re, json
+import os, re, json, time
 import numpy as np
 from PIL import Image, ImageFilter
 
@@ -184,7 +184,14 @@ class LogoBank:
             json.dump(self.map, f, ensure_ascii=False, indent=1)
             f.flush()
             os.fsync(f.fileno())
-        os.replace(tmp, self.map_path)
+        for n in range(6):            # 4.42.3: arquivo aberto por outra leitura no Windows (WinError 32)
+            try:
+                os.replace(tmp, self.map_path)
+                return
+            except PermissionError:
+                if n == 5:
+                    raise
+                time.sleep(0.25 * (n + 1))
 
     def _assinatura(self, caminho):
         try:

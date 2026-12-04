@@ -47,7 +47,14 @@ def jsave(p, obj):
         json.dump(obj, f, ensure_ascii=False, indent=1, default=str)
         f.flush()
         os.fsync(f.fileno())          # grava de verdade no disco (PC desligado no meio não estraga o arquivo)
-    os.replace(tmp, p)
+    for n in range(6):                # 4.42.3: no Windows o arquivo pode estar aberto por outra leitura (WinError 5/32)
+        try:
+            os.replace(tmp, p)
+            return
+        except PermissionError:
+            if n == 5:
+                raise
+            time.sleep(0.25 * (n + 1))
 
 
 CFG = jload(os.path.join(DATA, 'config.json'), {})
@@ -1350,6 +1357,10 @@ class App:
                 self.renovacoes_no_jogo()
             except Exception:
                 log(traceback.format_exc())
+            try:
+                self.lista_venda_ler()
+            except Exception:
+                log(traceback.format_exc())
             st['eventos'] = [e for e in st.get('eventos', []) if e['tipo'] != 'kits']
             self.persist()
         self.status['lendo'] = False
@@ -2386,11 +2397,6 @@ class App:
         pais = lambda t: mercado.local_do_time(self.mapa, t)[1] if t is not None else None
         return {'meu_tid': self.tid(), 'meu_pais': pais(self.tid()), 'pais_de': pais}
 
-    def _nome_clube(self, t):
-        if t is None:
-            return 'sem clube'
-        return (self.names or {}).get(t) or (getattr(self, 'nomes_clubes_save', None) or {}).get(t) or f'Time {t}'
-
     def mundo_vivo_processar(self, antes=None):
         """Depois de cada leitura da tabela do jogo: transferências do mundo e vitrine."""
         st, T = self.state, getattr(self, 'todos_jogo', None)
@@ -2467,6 +2473,24 @@ class App:
                           motivo='lista de transferências: ' + ', '.join(('+' if on else '-') + nomes.get(p, str(p)) for p, _o, _m, on in mud)):
             st['lista_venda_enviado'] = {**{str(k): v for k, v in enviado.items()}, **{str(p): on for p, _o, _m, on in mud}}
             log('lista de transferências no jogo:', mud)
+
+    def lista_venda_ler(self):
+        """4.42.3: depois de um save do PES, quem você tirou da lista de transferências direto no jogo sai também do
+        'À venda' do app (senão o app mostraria o jogador à venda e poderia colocá-lo de volta)."""
+        st, car = self.state, self.career
+        if not st or not car or not self.elenco:
+            return
+        m = st.get('mercado') or {}
+        quer = set(m.get('listados') or [])
+        if quer != set(st.get('lista_save_quer') or []):
+            return                                   # mudança do app ainda não gravada: espera
+        atual = savedata.listas_jogo(bytes(car.sf.data), [j['id'] for j in self.elenco], self.tid())
+        sairam = {p for p in quer if p in atual and not atual[p] & savedata.LISTA_TRANSF}
+        if sairam:
+            m['listados'] = [p for p in m.get('listados') or [] if p not in sairam]
+            st['lista_save_quer'] = sorted(set(m['listados']))
+            nomes = {j['id']: j['nome'] for j in self.elenco}
+            log('tirados da lista no PES:', ', '.join(nomes.get(p, str(p)) for p in sairam))
 
     def lista_venda_no_save(self):
         """4.42: quem você coloca à venda (ou tira) no app vai para a LISTA DE TRANSFERÊNCIAS do PES pelo save: bit 0

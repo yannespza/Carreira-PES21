@@ -1211,3 +1211,13 @@ VERSÃO 4.42.2 · renovação e salário não são mais desfeitos pelo PES
 - Depois que o PES salva de novo, o app confere se a renovação continua no save; se o jogo tiver voltado o contrato
   antigo, ele grava de novo sozinho.
 - Punição ou aumento de salário (±10%) com a carreira aberta no PES pede para voltar ao menu antes.
+
+VERSÃO 4.42.3 · pente fino
+- Cópia de segurança para o jogo novo: na de 03/12 às 17:18 duas cópias rodaram ao mesmo tempo (o app abriu duas
+  vezes logo depois de uma atualização) na mesma pasta e brigaram pelos arquivos (centenas de "arquivo em uso").
+  Agora só uma cópia roda por vez, a pasta tem os segundos no nome e cada arquivo ocupado é tentado de novo.
+  Antes de trocar para o Gogosz Ultimate, faça uma cópia nova pelo botão em Sistema.
+- Gravação das fichas do app e do mapa de logos: quando o Windows diz que o arquivo está em uso, o app tenta de novo
+  em vez de dar erro.
+- Lista de transferências: quem você tirar da lista direto no PES sai também do "À venda" do app.
+- Limpeza: uma função repetida no código foi removida (só a versão em uso ficou).

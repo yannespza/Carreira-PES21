@@ -26,13 +26,25 @@ def _tam(p):
     return t
 
 
+def _copia_teimosa(src, dst, *a, **k):
+    """copy2 que tenta de novo quando o Windows diz que o arquivo está em uso (antivírus, OneDrive, o próprio app
+    lendo uma foto...). 4.42.3: na cópia de 03/12 centenas de arquivos deram WinError 32 de uma vez."""
+    for n in range(6):
+        try:
+            return shutil.copy2(src, dst)
+        except PermissionError:
+            if n == 5:
+                raise
+            time.sleep(0.4 * (n + 1))
+
+
 def _copiar(origem, destino, itens, erros):
     try:
         if os.path.isdir(origem):
-            shutil.copytree(origem, destino, ignore=IGNORAR_APP, dirs_exist_ok=True)
+            shutil.copytree(origem, destino, ignore=IGNORAR_APP, dirs_exist_ok=True, copy_function=_copia_teimosa)
         elif os.path.isfile(origem):
             os.makedirs(os.path.dirname(destino), exist_ok=True)
-            shutil.copy2(origem, destino)
+            _copia_teimosa(origem, destino)
         else:
             return
         itens.append(origem)
@@ -59,7 +71,32 @@ def pastas_de_kits(data_dir, cfg):
 def fazer(app_dir, data_dir, pasta_jogo, pasta_saves, cfg, log=print):
     pj = pasta_jogo or ''
     disco = os.path.splitdrive(pj or app_dir)[0] or os.path.splitdrive(app_dir)[0]
-    raiz = os.path.join(disco + os.sep, 'Backup App Carreira PES2021', time.strftime('%Y-%m-%d_%H%M'))
+    base = os.path.join(disco + os.sep, 'Backup App Carreira PES2021')
+    os.makedirs(base, exist_ok=True)
+    # 4.42.3: duas cópias ao mesmo tempo (dois apps abertos logo depois de uma atualização) escreviam na MESMA pasta e
+    # brigavam pelos arquivos. Uma trava em disco deixa só uma rodar; a pasta leva os segundos no nome.
+    trava = os.path.join(base, '_copiando')
+    try:
+        os.mkdir(trava)
+    except FileExistsError:
+        try:
+            if time.time() - os.path.getmtime(trava) < 1800:
+                log('backup para o jogo novo: outra cópia já está rodando; esta não começa')
+                return {'pulado': True, 'em': time.strftime('%d/%m/%Y %H:%M')}
+        except OSError:
+            pass
+    try:
+        return _fazer(base, app_dir, data_dir, pasta_jogo, pasta_saves, cfg, log)
+    finally:
+        try:
+            os.rmdir(trava)
+        except OSError:
+            pass
+
+
+def _fazer(base, app_dir, data_dir, pasta_jogo, pasta_saves, cfg, log):
+    pj = pasta_jogo or ''
+    raiz = os.path.join(base, time.strftime('%Y-%m-%d_%H%M%S'))
     os.makedirs(raiz, exist_ok=True)
     itens, erros = [], []
     # 1) o app inteiro
