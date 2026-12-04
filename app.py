@@ -5495,26 +5495,46 @@ def _vtuple(v):
 
 
 def _ultimo_commit():
-    """Pergunta ao GitHub qual é o commit mais novo (sem o cache de alguns minutos dos arquivos 'raw')."""
+    """Pergunta ao GitHub qual é o commit mais novo (sem o cache de alguns minutos dos arquivos 'raw').
+    A API do GitHub só aceita 60 perguntas por hora de cada internet (04/12: o limite acabou e o app não atualizava);
+    se ela recusar, devolve None e quem chamou usa o caminho sem a API."""
     import urllib.request
     req = urllib.request.Request(f'https://api.github.com/repos/{REPO}/commits/main',
                                  headers={'Accept': 'application/vnd.github.sha', 'User-Agent': 'CarreiraPES21'})
-    with urllib.request.urlopen(req, timeout=8) as r:
-        return r.read().decode().strip()
+    try:
+        with urllib.request.urlopen(req, timeout=8) as r:
+            return r.read().decode().strip()
+    except Exception as e:
+        log('GitHub (API) não respondeu, usando o caminho sem a API:', e)
+        return None
 
 
-def checar_atualizacao():
+_ATU_CACHE = {'t': 0, 'r': None}
+
+
+def checar_atualizacao(forcar=False):
+    """4.48.1: a resposta fica guardada 15 min (todas as telas abertas, PC e celular, usam a mesma) e, sem a API,
+    lê o versao.txt direto da página do GitHub."""
     import urllib.request
+    if not forcar and _ATU_CACHE['r'] and time.time() - _ATU_CACHE['t'] < 900:
+        r = dict(_ATU_CACHE['r'])
+        r.update(atual=VERSAO, tem=_vtuple(r['nova']) > _vtuple(VERSAO))
+        return r
     sha = _ultimo_commit()
-    with urllib.request.urlopen(f'https://raw.githubusercontent.com/{REPO}/{sha}/versao.txt', timeout=8) as r:
+    url = (f'https://raw.githubusercontent.com/{REPO}/{sha}/versao.txt' if sha else
+           f'https://raw.githubusercontent.com/{REPO}/main/versao.txt?t={int(time.time())}')
+    with urllib.request.urlopen(urllib.request.Request(url, headers={'User-Agent': 'CarreiraPES21'}), timeout=8) as r:
         nova = r.read().decode().strip()
-    return {'atual': VERSAO, 'nova': nova, 'tem': _vtuple(nova) > _vtuple(VERSAO), 'sha': sha}
+    res = {'atual': VERSAO, 'nova': nova, 'tem': _vtuple(nova) > _vtuple(VERSAO), 'sha': sha}
+    _ATU_CACHE.update(t=time.time(), r=res)
+    return res
 
 
 def atualizar():
     """Baixa a versão nova do GitHub, guarda a atual em data/versoes e troca só os arquivos de código."""
     import urllib.request, zipfile, shutil
-    url = f'https://github.com/{REPO}/archive/{_ultimo_commit()}.zip'
+    sha = _ultimo_commit()
+    url = f'https://github.com/{REPO}/archive/' + (f'{sha}.zip' if sha else 'refs/heads/main.zip')
     with urllib.request.urlopen(url, timeout=60) as r:
         blob = r.read()
     z = zipfile.ZipFile(io.BytesIO(blob))

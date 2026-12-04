@@ -1315,3 +1315,8 @@ VERSÃO 4.48.0 · sons com explicação e mensagens mais fáceis de achar
 - Sistema > Jogo aberto: lista "Últimas mudanças no jogo" com a hora de cada uma.
 - O número na Mídia (menu lateral) é de mensagens sem ler: clicar em Mídia agora abre direto as Mensagens, e o botão
   "Mensagens" mostra a contagem em vermelho.
+
+VERSÃO 4.48.1 · atualização não trava mais no limite do GitHub
+- O GitHub só responde 60 consultas por hora de cada internet. Com o app, o celular e várias telas abertas, esse limite
+  acabava e o botão de atualizar sumia sem avisar. Agora a consulta fica guardada por 15 minutos e, se o limite acabar,
+  o app usa outro caminho do GitHub para conferir e baixar a versão nova.
