@@ -1345,6 +1345,11 @@ class App:
                 self.transferencias_no_jogo()
             except Exception:
                 log(traceback.format_exc())
+            try:
+                self.renovacoes_conferir()
+                self.renovacoes_no_jogo()
+            except Exception:
+                log(traceback.format_exc())
             st['eventos'] = [e for e in st.get('eventos', []) if e['tipo'] != 'kits']
             self.persist()
         self.status['lendo'] = False
@@ -2651,6 +2656,29 @@ class App:
             st['energia_vivo'] = {}
             log('energia levada ao jogo aberto:', novos)
 
+    def renovacoes_conferir(self):
+        """4.42.2: depois que o PES salva de novo, confere se a renovação gravada pelo app continua no save. Se o jogo
+        voltou o contrato antigo (salvou com a carreira aberta), volta para a fila; no máximo 2 vezes."""
+        car, st = self.career, self.state or {}
+        if not car or not st.get('data'):
+            return
+        rs = [r for r in (st.get('elenco_gestao') or {}).get('renovacoes', [])
+              if r.get('status') == 'renovado' and (r.get('no_jogo') or {}).get('fim')
+              and not r['no_jogo'].get('conferido') and car.mtime > (r['no_jogo'].get('mtime') or 0) + 1]
+        if not rs:
+            return
+        cont = savedata.contratos_clube(bytes(car.sf.data), [j['id'] for j in self.elenco or []])
+        for r in rs:
+            c = cont.get(r['id'])
+            if not c:
+                continue
+            if c['fim'] == r['no_jogo']['fim']:
+                r['no_jogo']['conferido'] = True
+            elif r.get('fim') and c['fim'] == r['fim'] and (r.get('revertida') or 0) < 2:
+                r['revertida'] = (r.get('revertida') or 0) + 1
+                r.pop('no_jogo', None)
+                log('renovação desfeita pelo jogo, vai de novo:', r.get('nome'))
+
     def renovacoes_no_jogo(self):
         """Renovação acertada pelo diretor vai para o jogo: fim do contrato e salário no save (tabela de contratos
         e ficha do jogador) e, com o PES aberto, na hora."""
@@ -2660,6 +2688,12 @@ class App:
         rs = [r for r in (st.get('elenco_gestao') or {}).get('renovacoes', [])
               if r.get('status') == 'renovado' and not r.get('no_jogo') and r.get('anos')]
         if not rs or os.path.getmtime(car.path) != car.mtime:
+            return
+        if self.game_running() and not self.jogo_no_menu():
+            # 4.42.2: com a carreira carregada, o PES monta a tabela de contratos da memória ao salvar e desfazia a
+            # renovação gravada pelo app. Espera o jogo ir ao menu principal (ou fechar), como nas transferências.
+            self.status['aviso'] = ('Renovação acertada (' + ', '.join(r['nome'] for r in rs) + '): para valer no PES, '
+                                    'salve a carreira e volte ao menu principal (ou feche o jogo). O app grava sozinho.')
             return
         d = bytes(car.sf.data)
         ids = [j['id'] for j in self.elenco or []]
@@ -2692,7 +2726,7 @@ class App:
             return
         self.save_mtime = car.mtime
         for pid, (fim, sal, r) in feitas.items():
-            r['no_jogo'] = {'fim': fim, 'salario': sal, 'em': st.get('data')}
+            r['no_jogo'] = {'fim': fim, 'salario': sal, 'em': st.get('data'), 'mtime': car.mtime}
             for j in self.elenco or []:
                 if j['id'] == pid:
                     j['contrato_ate'] = fim
@@ -2711,6 +2745,10 @@ class App:
             raise ValueError('Carregue a carreira primeiro.')
         if pct not in (-10, 10):
             raise ValueError('Ajuste inválido.')
+        if self.game_running() and not self.jogo_no_menu():
+            # 4.42.2: com a carreira carregada o PES desfaz a mudança de contrato quando salva
+            raise ValueError('Com a carreira aberta no PES o jogo desfaz a mudança de salário. Salve, volte ao menu '
+                             'principal e aperte de novo.')
         j = next((x for x in self.elenco or [] if x['id'] == pid), None)
         if not j:
             raise ValueError('Jogador não está no elenco.')

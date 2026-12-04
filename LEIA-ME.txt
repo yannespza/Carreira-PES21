@@ -1203,3 +1203,11 @@ VERSÃO 4.42.1 · PES sem borda depois de o app reiniciar
   alguns segundos, achava que estava tudo certo e não pedia a permissão do Windows de novo. O ajudante antigo fechava
   junto com o app velho e o PES ficava com borda. Agora o app só confia no ajudante que ele mesmo abriu, então a
   pergunta de permissão do Windows aparece sempre que for preciso.
+
+VERSÃO 4.42.2 · renovação e salário não são mais desfeitos pelo PES
+- Com a carreira aberta, o PES guarda os contratos na memória e, ao salvar, regravava o contrato antigo por cima
+  da renovação feita pelo app. Agora a renovação acertada pelo diretor espera o PES ir ao menu principal (ou fechar)
+  para ser gravada, como as transferências.
+- Depois que o PES salva de novo, o app confere se a renovação continua no save; se o jogo tiver voltado o contrato
+  antigo, ele grava de novo sozinho.
+- Punição ou aumento de salário (±10%) com a carreira aberta no PES pede para voltar ao menu antes.
