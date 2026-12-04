@@ -1321,6 +1321,12 @@ VERSÃO 4.48.1 · atualização não trava mais no limite do GitHub
   acabava e o botão de atualizar sumia sem avisar. Agora a consulta fica guardada por 15 minutos e, se o limite acabar,
   o app usa outro caminho do GitHub para conferir e baixar a versão nova.
 
+4.50.0 (04/12) Diretor confere os salários:
+- O quadro da Diretoria de futebol agora confere também a folha: soma os salários pedidos pelos jogadores em negociação e compara com a verba de salários livre (já descontando quem vai chegar).
+- Só sugere remanejar dos salários o que sobra depois de pagar quem chega. Se a folha não aguenta, sugere verba extra ao presidente e parte dela vai direto para os salários.
+- Mostra de onde sai o dinheiro: receitas da temporada (TV, patrocínio, sócios, bilheteria) e quanto a diretoria consegue liberar por temporada.
+- O diretor não fecha mais contratação cujo salário a folha não paga (a negociação termina com esse motivo).
+
 VERSÃO 4.49.0 · o diretor avisa quando as contratações passam da verba
 - Quando as negociações abertas, somadas, passam da verba de transferências livre, o diretor de futebol manda uma
   mensagem e aparece um quadro em Elenco > Mercado (Diretoria de futebol) com a lista na ordem em que ele vai fechar:

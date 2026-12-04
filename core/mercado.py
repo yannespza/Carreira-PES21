@@ -48,6 +48,7 @@ MOTIVOS_FRACASSO = {
     'jogador': ['O jogador preferiu ficar no {clube}.', 'O empresário pediu um salário fora da realidade do clube.',
                 'O jogador recebeu proposta de um clube maior e esfriou a conversa.'],
     'orcamento': ['A diretoria não tem orçamento de transferências para esse negócio agora.'],
+    'salario': ['A folha salarial não comporta o salário dele agora: sem verba de salários, o diretor não fecha.'],
 }
 
 
@@ -704,11 +705,13 @@ def cancelar(state, neg_id):
     return n
 
 
-def _resolver_compra(state, m, n, hoje, meu_tid, orcamento, jan, engine, clube):
+def _resolver_compra(state, m, n, hoje, meu_tid, orcamento, jan, engine, clube, salario_livre=None):
     r = random.Random(_seed('res', n['id'], n['jogador']['id']))
     j = n['jogador']
     if n['custo'] > orcamento - _comprometido(m):
         n['status'], tipo = 'fracassou', 'orcamento'
+    elif salario_livre is not None and (n.get('salario') or 0) > salario_livre - _comprometido_sal(m):
+        n['status'], tipo = 'fracassou', 'salario'      # 4.50: não contrata quem a folha não paga
     elif r.random() < n['chance']:
         n['status'], tipo = 'acertada', None
     else:
@@ -750,9 +753,25 @@ def _comprometido(m):
                and not (n.get('no_jogo') or {}).get('gravado'))
 
 
-def plano_verba(m, orcamento):
+def _comprometido_sal(m):
+    """4.50: salários dos negócios fechados que ainda não chegaram ao elenco (o jogo só desconta quando ele chega)."""
+    return sum(n.get('salario') or 0 for n in m['negociacoes'] if n['status'] in ('acertada', 'pronta')
+               and not (n.get('no_jogo') or {}).get('gravado'))
+
+
+FONTES = (('rec_transmissao', 'TV'), ('rec_patrocinio', 'patrocínio'), ('rec_socios', 'sócios'),
+          ('rec_bilheteria', 'bilheteria'))
+
+
+def _cem_mil(v, cima=True):
+    return int((-(-v // 100_000) if cima else v // 100_000) * 100_000)
+
+
+def plano_verba(m, orcamento, salario_livre=None, dinheiro=None, capacidade=None):
     """4.49: quando as negociações abertas, somadas, passam da verba de transferências livre. A ordem é a da resposta
-    prevista, que é a ordem em que o diretor fecha e reserva o dinheiro; 'cabe' diz quem ainda cabe nessa ordem."""
+    prevista, que é a ordem em que o diretor fecha e reserva o dinheiro; 'cabe' diz quem ainda cabe nessa ordem.
+    4.50: confere também os salários (verba de salários livre do jogo menos os já fechados), só sugere remanejar o
+    que sobra dos salários depois dos novos e mostra de onde a diretoria tiraria a verba extra (receitas do clube)."""
     if orcamento is None:
         return None
     abertas = sorted((n for n in m['negociacoes'] if n['status'] == 'negociando'),
@@ -762,38 +781,103 @@ def plano_verba(m, orcamento):
     comp = _comprometido(m)
     livre = orcamento - comp
     total = sum(n['custo'] for n in abertas)
-    if total <= livre:
+    sal_total = sum(n.get('salario') or 0 for n in abertas)
+    sal_comp = _comprometido_sal(m) if salario_livre is not None else 0
+    sal_livre = (salario_livre - sal_comp) if salario_livre is not None else None
+    falta_sal = max(0, sal_total - max(sal_livre, 0)) if sal_livre is not None else 0
+    if total <= livre and not falta_sal:
         return None
-    resto, itens = livre, []
+    resto, resto_sal, itens = livre, sal_livre, []
     for n in abertas:
-        cabe = n['custo'] <= resto
+        sal = n.get('salario') or 0
+        cabe_t = n['custo'] <= resto
+        cabe_s = resto_sal is None or sal <= resto_sal
+        cabe = cabe_t and cabe_s
         if cabe:
             resto -= n['custo']
+            if resto_sal is not None:
+                resto_sal -= sal
         itens.append({'id': n['id'], 'nome': n['jogador']['nome'], 'clube': n['jogador'].get('clube') or '',
-                      'pos': n.get('para'), 'previsto': n['previsto'], 'custo': n['custo'], 'cabe': cabe,
+                      'pos': n.get('para'), 'previsto': n['previsto'], 'custo': n['custo'], 'salario': sal, 'cabe': cabe,
+                      'falta_de': None if cabe else ('transferencias' if not cabe_t else 'salarios'),
                       'emprestimo': n.get('tipo') == 'emprestimo'})
-    falta = total - max(livre, 0)
-    return {'verba': orcamento, 'comprometido': comp, 'livre': max(livre, 0), 'total': total,
-            'falta': int(-(-falta // 100_000) * 100_000), 'itens': itens,
-            'chave': ','.join(sorted(n['id'] for n in abertas))}
+    falta = _cem_mil(max(0, total - max(livre, 0)))
+    falta_sal = _cem_mil(falta_sal)
+    # remanejar só o que sobra dos salários depois de pagar os que vão chegar
+    sobra_sal = _cem_mil(max(0, sal_livre - sal_total), cima=False) if sal_livre is not None else None
+    mover = min(falta, sobra_sal) if sobra_sal is not None else falta
+    aporte = falta + falta_sal
+    din = dinheiro or {}
+    fontes = [{'nome': n_, 'valor': din.get(k) or 0} for k, n_ in FONTES]
+    receita = sum(f['valor'] for f in fontes)
+    p = {'verba': orcamento, 'comprometido': comp, 'livre': max(livre, 0), 'total': total, 'falta': falta,
+         'sal_livre': None if sal_livre is None else max(sal_livre, 0), 'sal_comprometido': sal_comp,
+         'sal_total': sal_total, 'falta_sal': falta_sal, 'sobra_sal': sobra_sal, 'mover': mover,
+         'aporte': aporte, 'aporte_salario': falta_sal, 'fontes': fontes, 'receita': receita,
+         'capacidade': capacidade, 'itens': itens, 'chave': ','.join(sorted(n['id'] for n in abertas))}
+    if capacidade:
+        peso = aporte / capacidade
+        p['aporte_chance'] = ('o presidente deve aceitar' if peso <= 0.35 else
+                              'o presidente deve aceitar pedindo algo em troca' if peso <= 0.8 else
+                              'pedido difícil: ele pode oferecer menos' if peso <= 1.4 else
+                              'valor alto demais: ele quase certamente nega')
+    # o que o diretor recomenda
+    if falta and mover >= falta and not falta_sal:
+        p['sugestao'] = 'mover'
+    elif aporte:
+        p['sugestao'] = 'aporte'
+    return p
 
 
-def _avisar_verba(m, orcamento, hoje, engine, clube):
+def _texto_verba(p):
+    def linha(i, x):
+        sal = f" + salário de {_eur(x['salario'])}/ano" if x['salario'] else ''
+        if x['cabe']:
+            ok = 'cabe'
+        else:
+            ok = 'NÃO cabe (' + ('salários' if x['falta_de'] == 'salarios' else 'transferências') + ')'
+        return f"{i + 1}. {x['nome']} ({x['clube']}): uns {_eur(x['custo'])}{sal}, resposta até {_dbr(x['previsto'])} · {ok}"
+    linhas = '\n'.join(linha(i, x) for i, x in enumerate(p['itens']))
+    partes = []
+    if p['falta']:
+        partes.append(f"as negociações somam uns {_eur(p['total'])} e a verba de transferências livre é de "
+                      f"{_eur(p['livre'])} (faltam uns {_eur(p['falta'])})")
+    if p['falta_sal']:
+        partes.append(f"os salários pedidos somam uns {_eur(p['sal_total'])}/ano e a verba de salários livre é de "
+                      f"{_eur(p['sal_livre'])} (faltam uns {_eur(p['falta_sal'])})")
+    t = f"Professor, {' e '.join(partes)}. Vou fechando nesta ordem:\n{linhas}\n"
+    if p.get('sugestao') == 'mover':
+        t += (f"Minha sugestão: remanejar {_eur(p['mover'])} dos salários. Depois dos salários dos que vão chegar ainda "
+              f"sobram uns {_eur(p['sobra_sal'])} na folha, então dá sem apertar.\n")
+    elif p.get('sugestao') == 'aporte':
+        if p['falta_sal']:
+            t += 'Remanejar dos salários não resolve: a folha precisa desse dinheiro para pagar quem chega. '
+        elif p['falta'] and p['mover'] < p['falta']:
+            t += (f"Dos salários só dá para tirar uns {_eur(p['mover'])} sem faltar para pagar quem chega. "
+                  if p['mover'] else 'Dos salários não sobra nada depois de pagar quem chega. ')
+        t += f"Minha sugestão: pedir {_eur(p['aporte'])} de verba extra ao presidente"
+        t += f" ({_eur(p['aporte_salario'])} vão para a folha de salários)" if p['aporte_salario'] else ''
+        t += f"; {p['aporte_chance']}.\n" if p.get('aporte_chance') else '.\n'
+    if p['receita']:
+        t += ('De onde sai: o clube faturou na temporada uns ' + _eur(p['receita']) + ' ('
+              + ', '.join(f"{f['nome']} {_eur(f['valor'])}" for f in p['fontes'] if f['valor']) + ').')
+        if p.get('capacidade'):
+            t += f" A diretoria consegue liberar do caixa até uns {_eur(p['capacidade'])} por temporada para o futebol."
+        t += '\n'
+    t += 'Se preferir, desista de alguém para priorizar outro. Está tudo no quadro da Diretoria de futebol (Elenco > Mercado).'
+    return t
+
+
+def _avisar_verba(m, orcamento, hoje, engine, clube, salario_livre=None, dinheiro=None, capacidade=None):
     """Manda uma vez a lista do diretor quando a soma passa da verba (de novo só se mudarem as negociações)."""
-    p = plano_verba(m, orcamento)
+    p = plano_verba(m, orcamento, salario_livre, dinheiro, capacidade)
     if not p:
         m['plano_verba_aviso'] = None
         return
     if m.get('plano_verba_aviso') == p['chave']:
         return
     m['plano_verba_aviso'] = p['chave']
-    linhas = '\n'.join(f"{i + 1}. {x['nome']} ({x['clube']}): uns {_eur(x['custo'])}, resposta até {_dbr(x['previsto'])}"
-                        f" · {'cabe' if x['cabe'] else 'NÃO cabe'}" for i, x in enumerate(p['itens']))
-    _msg(engine, d2s(hoje), 'Verba de transferências: precisamos decidir',
-         f"Professor, as negociações abertas somam uns {_eur(p['total'])} e a verba livre é de {_eur(p['livre'])}. "
-         f"Faltam uns {_eur(p['falta'])}. Vou fechando nesta ordem:\n{linhas}\n"
-         "Dá para remanejar dos salários, pedir verba extra à diretoria ou desistir de alguém para priorizar outro. "
-         'Está tudo no quadro da Diretoria de futebol (Elenco > Mercado).', clube)
+    _msg(engine, d2s(hoje), 'Verba para as contratações: precisamos decidir', _texto_verba(p), clube)
 
 
 def _dbr(s):
@@ -895,7 +979,8 @@ def responder(state, prop_id, aprovar, hoje, clube, engine=None):
 
 
 # ---------------------------------------------------------------- a cada save lido
-def processar(state, engine, hoje, meu_tid, clube, elenco, orcamento=None, pool_tids=None, jovens=None):
+def processar(state, engine, hoje, meu_tid, clube, elenco, orcamento=None, pool_tids=None, jovens=None,
+              salario_livre=None, dinheiro=None, capacidade=None):
     """Resolve negociações, cria propostas, vence consultas e cumpre os negócios quando a janela abre."""
     if not hoje:
         return
@@ -904,8 +989,8 @@ def processar(state, engine, hoje, meu_tid, clube, elenco, orcamento=None, pool_
     orc = orcamento if orcamento is not None else 10 ** 12
     for n in m['negociacoes']:
         if n['status'] == 'negociando' and s2d(n['previsto']) <= hoje:
-            _resolver_compra(state, m, n, hoje, meu_tid, orc, jan, engine, clube)
-    _avisar_verba(m, orcamento, hoje, engine, clube)
+            _resolver_compra(state, m, n, hoje, meu_tid, orc, jan, engine, clube, salario_livre)
+    _avisar_verba(m, orcamento, hoje, engine, clube, salario_livre, dinheiro, capacidade)
     for p in m['propostas']:
         if p['status'] == 'consulta' and s2d(p['prazo']) < hoje:
             p['status'], p['motivo'] = 'expirada', 'O técnico não respondeu a tempo; a diretoria recusou.'
@@ -931,7 +1016,7 @@ def processar(state, engine, hoje, meu_tid, clube, elenco, orcamento=None, pool_
 
 
 # ---------------------------------------------------------------- tela
-def view(state, hoje, orcamento=None):
+def view(state, hoje, orcamento=None, salario_livre=None, dinheiro=None, capacidade=None):
     m = _m(state)
     jan = janela(state, hoje)
     neg = m['negociacoes']
@@ -947,5 +1032,5 @@ def view(state, hoje, orcamento=None):
         'propostas_passadas': [p for p in m['propostas'] if p['status'] in ('recusada', 'expirada')][-6:][::-1],
         'prioridades': m.get('prioridades') or [], 'listados': m.get('listados') or [],
         'busca': m.get('busca'), 'observados': (m.get('observados') or [])[::-1],
-        'plano_verba': plano_verba(m, orcamento),
+        'plano_verba': plano_verba(m, orcamento, salario_livre, dinheiro, capacidade),
     }

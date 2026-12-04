@@ -3581,6 +3581,14 @@ class App:
             ctx['rivais'] = set()
         return ctx
 
+    def _capacidade_dir(self):
+        """4.50: quanto a diretoria consegue tirar do caixa por temporada (para o plano de verba do diretor)."""
+        try:
+            from core import diretor as _dir
+            return _dir.capacidade(self.state)
+        except Exception:
+            return None
+
     def mercado_processar(self, car):
         try:
             orc = (car.money() or {}).get('orc_transf')
@@ -3588,7 +3596,9 @@ class App:
             conv = clube_eventos.convocados_recentes(self.state, car.date)
             el = [{**j, 'stats': st_.get(j['id']) or {}, 'convocado': j['id'] in conv} for j in (self.elenco or [])]
             jovens = el + [{**j, 'junior': True} for j in (self.juniores or [])]
-            mercado.processar(self.state, self.engine, car.date, self.tid(), self.clube(), el, orc, jovens=jovens)
+            din = car.money() or {}
+            mercado.processar(self.state, self.engine, car.date, self.tid(), self.clube(), el, orc, jovens=jovens,
+                              salario_livre=din.get('orc_salario'), dinheiro=din, capacidade=self._capacidade_dir())
         except Exception:
             log(traceback.format_exc())
         try:
@@ -3756,8 +3766,9 @@ class App:
         if st is None:
             return None
         try:
-            v = mercado.view(st, sim.s2d(st['data']) if st.get('data') else None,
-                             (st.get('dinheiro') or {}).get('orc_transf'))
+            din = st.get('dinheiro') or {}
+            v = mercado.view(st, sim.s2d(st['data']) if st.get('data') else None, din.get('orc_transf'),
+                             din.get('orc_salario'), din, self._capacidade_dir())
             v['efetivar'] = 'nao' if not CFG.get('efetivar_transferencias', True) else 'sim' if 'transferencia' in CFG.get('gravacoes_confirmadas', []) else \
                 'teste' if self.no_slot_teste() else 'nao'
             v['no_teste'] = bool(self.no_slot_teste())
@@ -4079,9 +4090,16 @@ class App:
             car.credit_sponsor(-m['valor'])
             total_multa += m['valor']
         total_deb = 0
+        movidos = []
         for x in debs:
             car.debitar(x['valor'])
             total_deb += x['valor']
+            if x.get('para_salario'):
+                try:                     # 4.50: parte da verba extra entra na folha de salários
+                    car.redistribuir(x['para_salario'])
+                    movidos.append(x)
+                except (ValueError, RuntimeError) as e:
+                    log('verba para salários não remanejada:', e)
         ener_antes = car.definir_energia(ener_pend) if ener_pend else {}
         for k_, v_ in (car.definir_energia(ener_set, so_sobe=False) if ener_set else {}).items():
             ener_antes.setdefault(k_, v_)
@@ -4099,6 +4117,8 @@ class App:
                 car.credit_sponsor(-pg['valor'])
             for m in multas:
                 car.credit_sponsor(m['valor'])
+            for x in movidos:
+                car.redistribuir(-x['para_salario'])
             for x in debs:
                 car.debitar(-x['valor'])
             if ener_antes:
@@ -4117,7 +4137,8 @@ class App:
         for m in multas:
             self._mov_app(f"multa de rescisão ({m.get('empresa', '')})", {'orc_transf': -m['valor'], 'rec_patrocinio': -m['valor']})
         for x in debs:
-            self._mov_app(x.get('motivo') or 'gasto do app', {'orc_transf': -x['valor']})
+            ps = x.get('para_salario') if x in movidos else 0
+            self._mov_app(x.get('motivo') or 'gasto do app', {'orc_transf': -x['valor'] - (ps or 0), 'orc_salario': ps or 0})
         if zerado:
             self._mov_app('patrocínio original do jogo zerado', {'rec_patrocinio': -zerado})
         money = car.money()
@@ -4171,7 +4192,12 @@ class App:
                        else 'pela rescisão' if 'rescisao' in origens else 'para as obras de estrutura')
             partes.append(f'{sim.fmt_eur(saiu)} saíram do orçamento de transferências {de_onde}')
         if entrou:
-            partes.append(f'{sim.fmt_eur(entrou)} de verba extra da diretoria entraram no orçamento de transferências')
+            na_folha = sum(x['para_salario'] for x in movidos if x['valor'] < 0)
+            if na_folha:
+                partes.append(f'{sim.fmt_eur(entrou)} de verba extra da diretoria entraram no clube: '
+                              f'{sim.fmt_eur(entrou - na_folha)} nas transferências e {sim.fmt_eur(na_folha)} na folha de salários')
+            else:
+                partes.append(f'{sim.fmt_eur(entrou)} de verba extra da diretoria entraram no orçamento de transferências')
         if not partes:
             return
         partes[0] = partes[0][0].upper() + partes[0][1:]
@@ -5113,6 +5139,8 @@ class H(BaseHTTPRequestHandler):
                     try:
                         if u.path == '/api/diretor/pedido':
                             p = d.pedir(body['tipo'], int(body['valor']))
+                            if body['tipo'] == 'aporte' and int(body.get('para_salario') or 0) > 0:
+                                p['para_salario'] = int(body['para_salario'])   # 4.50: parte da verba vai para a folha
                         else:
                             p = d.responder(bool(body.get('aceitar')))
                         if p['status'] == 'aceito':
@@ -5127,9 +5155,13 @@ class H(BaseHTTPRequestHandler):
                                            {'orc_transf': -valor, 'orc_salario': valor})
                                 A.status['aviso'] = 'Remanejamento gravado no save. ' + A._vale_quando()
                             else:
-                                A.state.setdefault('debitos', []).append({'data': A.state.get('data'), 'valor': -valor,
-                                                                          'motivo': 'verba extra da diretoria', 'status': 'pendente',
-                                                                          'origem': 'diretor'})
+                                deb = {'data': A.state.get('data'), 'valor': -valor, 'motivo': 'verba extra da diretoria',
+                                       'status': 'pendente', 'origem': 'diretor'}
+                                ps = min(int(p.get('para_salario') or 0), valor)
+                                if ps > 0:
+                                    deb['para_salario'] = ps
+                                    deb['motivo'] = f"verba extra da diretoria ({sim.fmt_eur(ps)} para os salários)"
+                                A.state.setdefault('debitos', []).append(deb)
                                 A.aplicar_creditos()
                     except ValueError as e:
                         A.persist()
