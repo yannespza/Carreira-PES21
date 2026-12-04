@@ -1179,3 +1179,13 @@ VERSÃO 4.40.0 · peças ligadas: torcida, notas, gramado
   para os piores (antes era um nome sorteado do elenco).
 - Gramado ruim no nosso estádio aumenta a chance de lesão em lance de jogo (x1,3 abaixo de 35, x1,6 abaixo de 20).
 - Mapa de tudo o que o app faz com o jogo: doc "Mapa: como o App Carreira conversa com o PES".
+
+VERSÃO 4.41.0 · energia de verdade depois do jogo
+- No apito final o app guarda com quanta energia cada jogador terminou a partida (a barra de verdade, lida do jogo).
+  Quem foi substituído fica com a energia da hora em que saiu.
+- Relatório pós-jogo da comissão: nova linha "Terminaram no limite" com quem acabou com 45% ou menos.
+- Aba Jogo > Fadiga: nova coluna "Energia no fim do último jogo". Até 40% sobe um nível de risco; até 25% vai direto
+  ao vermelho (vale para jogos nos 3 dias seguintes). Como antes, quem está no vermelho/amarelo entra no jogo com a
+  energia limitada no PES.
+- Lesão por desgaste: quem terminou com 30% ou menos também entra no sorteio, e a chance sobe ou desce conforme a
+  energia final (mais cansado, mais risco). A mensagem do DM diz com quanto o jogador terminou.

@@ -85,8 +85,13 @@ def relatorio_pos_jogo(state, estat, elenco, clube, engine=None, nomes_clubes=No
             a = max(alt, key=lambda t: t['nota_media'])
             sugestoes.append(f"{a['nome']} no lugar de {j['nome']}: nota {_num(j['nota'])} hoje, e o {a['nome']} tem "
                              f"média {_num(a['nota_media'])} na temporada")
+    # 4.41: energia de verdade no apito final (lida da memória do jogo): quem terminou no limite
+    nomes_js = {str(j['id']): j['nome'] for j in js}
+    en = ((state.get('energia_partidas') or {}).get(s['data']) or {}).get('jog') or {}
+    desgaste = sorted(({'nome': nomes_js[k], 'energia': v} for k, v in en.items() if k in nomes_js and v <= 45),
+                      key=lambda d: d['energia'])[:4]
     rel = {'chave': chave, 'data': s['data'], 'adv': adv, 'placar': f'{gp} x {gc}', 'resultado': res,
-           'destaques': destaques, 'quedas': quedas[:3], 'sugestoes': sugestoes}
+           'destaques': destaques, 'quedas': quedas[:3], 'sugestoes': sugestoes, 'desgaste': desgaste}
     c['relatorios'].append(rel)
     c['relatorios'] = c['relatorios'][-15:]
     linhas = [f"Relatório da {res} por {gp} x {gc} contra o {adv}."]
@@ -96,6 +101,9 @@ def relatorio_pos_jogo(state, estat, elenco, clube, engine=None, nomes_clubes=No
         linhas.append('Atenção: ' + '; '.join(f"{q['nome']} ({q['texto']})" for q in quedas[:3]) + '.')
     if sugestoes:
         linhas.append('Sugestão: ' + ' / '.join(sugestoes) + '.')
+    if desgaste:
+        linhas.append('Desgaste: ' + ', '.join(f"{d['nome']} terminou com {d['energia']}%" for d in desgaste) +
+                      '. Vale poupar no próximo jogo se ele vier em menos de 3 dias.')
     _msg(engine, s['data'], f'Relatório do jogo: {gp} x {gc} contra o {adv}', ' '.join(linhas), clube)
     return rel
 

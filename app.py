@@ -757,7 +757,8 @@ class App:
             return
         hoje = sim.s2d(st['data'])
         tid = self.tid()
-        riscos = fadiga.estado_jogadores(getattr(self, '_partidas', None) or [], tid, self.elenco or [], hoje, self._cargas())
+        riscos = fadiga.estado_jogadores(getattr(self, '_partidas', None) or [], tid, self.elenco or [], hoje, self._cargas(),
+                                        st.get('energia_partidas'))
         F = st.setdefault('fadiga', {})
         md['riscos'] = sorted(riscos.values(), key=lambda r: ({'vermelho': 0, 'amarelo': 1, 'verde': 2}[r['nivel']], -r['seq'], -r['min14']))
         if not prox:
@@ -1610,12 +1611,40 @@ class App:
                      'euforia' if gp > gc else 'neutro' if gp == gc else 'revolta')
             elif e.get('tipo') == 'fim':
                 st.pop('intervalo', None)
+                try:
+                    self._energia_fim_partida(st, lado_meu, adv_id)
+                except Exception:
+                    log(traceback.format_exc())
                 post(r.choice([f'FIM! {gp} x {gc} no {adv}! Que vitória! 💚', f'Três pontos! {gp} x {gc}!']) if gp > gc else
                      r.choice([f'Fim de jogo: {gp} x {gc}. Ficou devendo.', 'Empate com gosto de derrota.']) if gp == gc else
                      r.choice([f'Fim. {gp} x {gc} pro {adv}. Vergonha.', 'Que jogo ruim. Cobrança na reapresentação!']),
                      'euforia' if gp > gc else 'neutro' if gp == gc else 'revolta')
         m['posts'] = m.get('posts', [])[-300:]
         self.avisos_gravar()
+
+    def _energia_fim_partida(self, st, lado_meu, adv_id):
+        """4.41: no apito final guarda a energia de verdade de quem jogou (bloco do time na memória, módulo 0.18):
+        {data: {'adv', 'jog': {pid: energia %}}}. Quem saiu fica com a energia da hora em que saiu. Usado no
+        relatório pós-jogo (comissao) e no risco/sorteio de lesão por desgaste (fadiga)."""
+        pj = CFG.get('pasta_jogo')
+        e = jogovivo.ler_energia_partida(pj, max_idade=900) if pj else None
+        if not e or not st.get('data'):
+            return
+        lado = 0 if lado_meu == 'casa' else 1
+        jog = {str(j['id']): j['energia'] for j in e['lados'].get(lado) or []
+               if (j['pos'] < 11 or j['sub']) and 0 < j['energia'] <= 100}
+        if not jog:
+            return
+        # data do jogo = a do calendário (próximo jogo contra esse adversário); o dia do app pode estar atrasado
+        prox = next((p for p in st.get('proximos') or [] if adv_id is not None
+                     and int(adv_id) in (int(p.get('m') or -1), int(p.get('v') or -1))
+                     and abs((sim.s2d(p['data']) - sim.s2d(st['data'])).days) <= 3), None)
+        data = prox['data'] if prox else st['data']
+        ep = st.setdefault('energia_partidas', {})
+        ep[data] = {'adv': adv_id, 'minuto': e.get('minuto'), 'jog': jog}
+        for k in sorted(ep)[:-12]:
+            ep.pop(k, None)
+        log('energia final da partida guardada:', data, len(jog), 'jogadores')
 
     def energia_em_campo(self, lado_meu=None):
         """4.39: [(energia %, id)] de quem está em campo no nosso time agora (módulo 0.18), do mais cansado ao menos."""

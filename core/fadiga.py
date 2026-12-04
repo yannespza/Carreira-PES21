@@ -86,8 +86,25 @@ def carga_jogo(clube_nome, mandante_nome, data, chave, fora, logistica='comercia
     return {'pontos': pts, 'motivos': mot, 'km': km, 'altitude': alt, 'fator_alt': fator_alt, 'clima': c}
 
 
-def estado_jogadores(partidas, team_id, elenco, hoje, cargas):
-    """Risco de cada jogador do elenco para o próximo jogo."""
+def energia_recente(energia_partidas, pid, hoje, dias=3):
+    """4.41: (energia %, data) com que o jogador terminou a partida mais recente dos últimos `dias` (energia real da
+    partida, lida da memória no apito final); None se não jogou ou não há leitura."""
+    for data in sorted(energia_partidas or {}, reverse=True):
+        try:
+            d = _d(data)
+        except Exception:
+            continue
+        if d > hoje or (hoje - d).days > dias:
+            continue
+        e = ((energia_partidas[data] or {}).get('jog') or {}).get(str(pid))
+        if e is not None:
+            return e, data
+    return None
+
+
+def estado_jogadores(partidas, team_id, elenco, hoje, cargas, energia_partidas=None):
+    """Risco de cada jogador do elenco para o próximo jogo. 4.41: quem terminou o último jogo (até 3 dias) com a
+    energia de verdade no fim sobe de nível: até 40% um nível, até 25% direto ao vermelho."""
     jogos = sorted([p for p in partidas if team_id in (p['mandante'], p['visitante'])], key=lambda p: p['data'])
     out = {}
     for j in elenco:
@@ -125,8 +142,13 @@ def estado_jogadores(partidas, team_id, elenco, hoje, cargas):
             nivel = 'amarelo'
         else:
             nivel = 'verde'
+        er = energia_recente(energia_partidas, pid, hoje)
+        if er and er[0] <= 25:
+            nivel = 'vermelho'
+        elif er and er[0] <= 40:
+            nivel = {'verde': 'amarelo', 'amarelo': 'vermelho'}.get(nivel, nivel)
         out[pid] = {'id': pid, 'nome': j['nome'], 'pos': j.get('pos', ''), 'seq': seq, 'carga': round(carga, 1),
-                    'min14': m14, 'nivel': nivel}
+                    'min14': m14, 'nivel': nivel, **({'energia_fim': er[0], 'energia_data': er[1]} if er else {})}
     return out
 
 
@@ -152,16 +174,24 @@ def rolar_lesoes(st, partidas, team_id, hoje):
         jogou = {x['id']: x['min'] for x in lado}
         fator = snap.get('_fator_alt', 1.0) * snap.get('_fator_gram', 1.0)
         gram = snap.get('_fator_gram', 1.0) > 1
+        # 4.41: energia de verdade no fim da partida (apito final); quem terminou no limite também entra no sorteio
+        en_fim = ((st.get('energia_partidas') or {}).get(data) or {}).get('jog') or {}
         n_les = 0
         for pid_s, info in sorted(snap.items(), key=lambda kv: -(kv[1].get('seq', 0) if isinstance(kv[1], dict) else 0)):
             if n_les >= MAX_LESOES_JOGO:
                 break
-            if pid_s.startswith('_') or info['nivel'] not in (('vermelho', 'amarelo') if gram else ('vermelho',)):
+            if pid_s.startswith('_'):
+                continue
+            ef = en_fim.get(pid_s)
+            exausto = ef is not None and ef <= 30
+            if info['nivel'] not in (('vermelho', 'amarelo') if gram else ('vermelho',)) and not exausto:
                 continue
             pid = int(pid_s)
             if not jogou.get(pid):
                 continue
-            pr = prob_lesao(info, fator) * (0.5 if info['nivel'] == 'amarelo' else 1)
+            pr = prob_lesao(info, fator) * {'vermelho': 1, 'amarelo': 0.5}.get(info['nivel'], 0.35)
+            if ef is not None:
+                pr = min(0.45, pr * (1.5 if ef <= 30 else 1.2 if ef <= 45 else 0.7 if ef >= 70 else 1))
             r = random.Random(f'lesao|{data}|{pid}')
             if r.random() < pr:
                 dias = r.randint(7, 21)
@@ -170,7 +200,8 @@ def rolar_lesoes(st, partidas, team_id, hoje):
                                 (['torção no gramado irregular'] if gram else []))
                 ev = {'id': f'fad{data}{pid}', 'data': data, 'jogador_id': pid, 'jogador': info['nome'],
                       'tipo': 'lesao', 'titulo': 'Lesão muscular (desgaste)',
-                      'texto': f"{info['nome']} sofreu {tipo} depois de jogar no limite físico. Volta prevista: "
+                      'texto': f"{info['nome']} sofreu {tipo} depois de jogar no limite físico"
+                               f"{f' (terminou o jogo com {ef}% de energia)' if ef is not None else ''}. Volta prevista: "
                                f"{volta.strftime('%d/%m/%Y')}.", 'volta': volta.isoformat()}
                 st.setdefault('gestao', {}).setdefault('eventos', []).append(ev)
                 feitos.append(ev)
