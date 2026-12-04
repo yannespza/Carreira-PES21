@@ -1320,3 +1320,11 @@ VERSÃO 4.48.1 · atualização não trava mais no limite do GitHub
 - O GitHub só responde 60 consultas por hora de cada internet. Com o app, o celular e várias telas abertas, esse limite
   acabava e o botão de atualizar sumia sem avisar. Agora a consulta fica guardada por 15 minutos e, se o limite acabar,
   o app usa outro caminho do GitHub para conferir e baixar a versão nova.
+
+VERSÃO 4.49.0 · o diretor avisa quando as contratações passam da verba
+- Quando as negociações abertas, somadas, passam da verba de transferências livre, o diretor de futebol manda uma
+  mensagem e aparece um quadro em Elenco > Mercado (Diretoria de futebol) com a lista na ordem em que ele vai fechar:
+  quem cabe (✅) e quem vai falhar por falta de verba (⛔), com o valor aproximado de cada um.
+- Você decide: "Desistir" de um ou mais para priorizar outro, "Remanejar dos salários" ou "Pedir verba extra" (os dois
+  são o pedido normal ao diretor, com a cobrança da diretoria de sempre).
+- A mensagem vem uma vez; só volta se as negociações mudarem.

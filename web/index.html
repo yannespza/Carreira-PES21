@@ -2008,6 +2008,14 @@ async function mkIndicar(id,nome,emp){if(!confirm(emp?`Pedir ${nome} emprestado 
   try{const r=await api('/api/mercado/indicar',{id,emprestimo:!!emp});S.mercado=r.mercado;rMercado();toast(emp?'Pedido de empréstimo enviado ao diretor.':'Indicação enviada ao diretor de futebol.')}catch(x){}}
 async function mkAcertarTeste(id,nome){if(!confirm(`Espaço de teste: fechar a compra de ${nome} agora e gravar o negócio no save? Depois carregue o espaço de teste no PES e avance um dia.`))return;
   try{const r=await api('/api/mercado/acertar_teste',{id});S.mercado=r.mercado;rMercado();toast('Negócio gravado no save de teste.')}catch(x){}}
+// 4.49: as negociações abertas passam da verba. O diretor lista na ordem em que vai fechar (quem cabe e quem não cabe)
+// e oferece: desistir de alguém, remanejar dos salários ou pedir verba extra (os dois usam o pedido normal ao diretor).
+function planoVerba(P){if(!P)return'';const d=S.dinheiro||{},G=(S.dirigentes||{}).diretor||{};
+  const podeMover=(d.orc_salario||0)>=P.falta&&!G.aberto&&!G.espera_mover,podeAporte=!G.aberto&&!G.espera_aporte;
+  return `<div class="banner" style="display:block;margin:6px 0 14px;border-color:#f5b041"><p style="margin:0 0 8px"><b>💰 Falta verba para todas as negociações.</b> Somam uns ${eurM(P.total)} e a verba livre é ${eurM(P.livre)}${P.comprometido?` (já descontados ${eurM(P.comprometido)} de negócios fechados)`:''}. Faltam uns <b>${eurM(P.falta)}</b>. O diretor fecha nesta ordem:</p>
+   ${P.itens.map((x,i)=>`<div class="ev" style="padding:6px 0"><div class="ic">${x.cabe?'✅':'⛔'}</div><div style="flex:1"><div><b>${i+1}. ${esc(x.nome)}</b> · ${esc(x.clube)}${x.emprestimo?' · empréstimo':''}</div><small>uns ${eurM(x.custo)} · resposta até ${dt(x.previsto)} · ${x.cabe?'cabe na verba':'não cabe: vai falhar por falta de verba'}</small></div><button class="ghost" onclick="mkCancelar('${x.id}')">Desistir</button></div>`).join('')}
+   <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="${podeMover?'lime':'ghost'}" ${podeMover?'':'disabled'} onclick="propor('mover',-${P.falta})">Remanejar ${eurM(P.falta)} dos salários</button><button class="ghost" ${podeAporte?'':'disabled'} onclick="propor('aporte',${P.falta})">Pedir ${eurM(P.falta)} de verba extra</button></div>
+   <small style="color:var(--mut);display:block;margin-top:6px">${!podeMover&&(d.orc_salario||0)<P.falta?'A verba de salários não tem esse valor livre. ':''}${G.espera_mover||G.espera_aporte?'O diretor só aceita um pedido novo daqui a alguns dias. ':''}Verba extra e remanejamento vêm com uma cobrança da diretoria (veja Comercial > Finanças). Desistir de alguém libera a vez para os seguintes.</small></div>`}
 async function mkCancelar(id){if(!confirm('Pedir à diretoria para encerrar essa negociação?'))return;try{const r=await api('/api/mercado/cancelar',{id});S.mercado=r.mercado;rMercado()}catch(x){}}
 async function mkResp(id,ap,nome,rev){if(!confirm(rev?`Aprovar a venda de ${nome} pedindo 20% de uma venda futura? O comprador paga 8% a menos agora.`:ap?`Aprovar a venda de ${nome}?`:`Recusar a proposta por ${nome}?`))return;
   try{const r=await api('/api/mercado/responder',{id,aprovar:ap,revenda:!!rev});S.mercado=r.mercado;rMercado();toast(ap?'Venda aprovada.':'Proposta recusada.')}catch(x){}}
@@ -2083,6 +2091,7 @@ function rMercado(){const box=$('mercBox');if(!box)return;const M=S.mercado;
   const lista=(t,arr,f)=>`<h4 class="mk-pos">${t}</h4>`+(arr.length?arr.map(f).join(''):'<div class="empty" style="font-size:12px">Nada por enquanto.</div>');
   const st={negociando:'negociando',acertada:'acertada · chega na janela',pronta:'pronta · aguardando gravação no save',aprovada:'vendida · sai na janela',fracassou:'não deu certo',cancelada:'cancelada'};
   h+=`<div class="box" style="margin-top:14px"><h3>Diretoria de futebol <small>negociações conduzidas pelo diretor</small></h3>
+   ${planoVerba(M.plano_verba)}
    ${lista('EM NEGOCIAÇÃO',M.negociando||[],n=>`<div class="ev"><div class="ic">⏳</div><div style="flex:1"><div><b>${esc(n.jogador.nome)}</b> · ${esc(n.jogador.clube||'')}</div><small>aberta em ${ddmm(n.inicio)} · resposta prevista até ${ddmm(n.previsto)}</small></div>${M.no_teste&&M.efetivar=='teste'?`<button class="lime" onclick="mkAcertarTeste('${n.id}','${esc(n.jogador.nome).replace(/'/g,'')}')">🧪 Acertar agora</button>`:''}<button class="ghost" onclick="mkCancelar('${n.id}')">Encerrar</button></div>`)}
    ${lista('CHEGADAS',M.chegadas||[],n=>`<div class="ev"><div class="ic">🟢</div><div><div><b>${esc(n.jogador.nome)}</b> · do ${esc(n.jogador.clube||'')} · ${esc(n.para)}</div><small>${n.tipo=='emprestimo'?'🔁 emprestado · ':''}${st[n.status]} · acertado em ${ddmm(n.resolvido)}${n.no_jogo&&n.no_jogo.gravado?` · 💾 no save: chega em ${ddmm(n.no_jogo.quando)}`:n.no_jogo&&n.no_jogo.manual?' · faça no menu do PES':''}</small></div></div>`)}
    ${lista('SAÍDAS',M.saidas||[],p=>`<div class="ev"><div class="ic">🔴</div><div><div><b>${esc(p.jogador.nome)}</b> → ${esc(p.comprador)} · ${eurM(p.valor)}</div><small>${st[p.status]||p.status} · aprovada em ${ddmm(p.respondida)}</small></div></div>`)}
@@ -2639,7 +2648,7 @@ function rMsgs(){
   if(!m){$('reader').innerHTML='<div class="empty">Escolha uma mensagem.</div>';return}
   const o=S.ofertas.find(x=>x.id==m.oferta_id&&x.status=='aberta');
   $('reader').innerHTML=`<div style="display:flex;gap:14px;align-items:center;margin-bottom:14px"><div class="lg big">${logo(m.empresa)}</div>
-    <div><h2>${esc(m.assunto)}</h2><small style="color:var(--mut)">${esc(m.de)} · ${dt(m.data)}</small></div></div><p>${esc(m.texto)}</p>
+    <div><h2>${esc(m.assunto)}</h2><small style="color:var(--mut)">${esc(m.de)} · ${dt(m.data)}</small></div></div><p style="white-space:pre-line">${esc(m.texto)}</p>
     ${o?`<div style="display:flex;gap:8px;margin-top:18px"><button class="lime" onclick="aceitar(${o.id})">Aceitar</button><button onclick="pedir(${o.id})">Negociar</button><button class="ghost" onclick="verKit(${o.id})">Ver no uniforme</button><button class="red" onclick="recusar(${o.id})">Recusar</button></div>`:''}`;
 }
 

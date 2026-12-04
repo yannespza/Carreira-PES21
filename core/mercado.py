@@ -750,6 +750,52 @@ def _comprometido(m):
                and not (n.get('no_jogo') or {}).get('gravado'))
 
 
+def plano_verba(m, orcamento):
+    """4.49: quando as negociações abertas, somadas, passam da verba de transferências livre. A ordem é a da resposta
+    prevista, que é a ordem em que o diretor fecha e reserva o dinheiro; 'cabe' diz quem ainda cabe nessa ordem."""
+    if orcamento is None:
+        return None
+    abertas = sorted((n for n in m['negociacoes'] if n['status'] == 'negociando'),
+                     key=lambda n: (n['previsto'], n['inicio'], n['id']))
+    if not abertas:
+        return None
+    comp = _comprometido(m)
+    livre = orcamento - comp
+    total = sum(n['custo'] for n in abertas)
+    if total <= livre:
+        return None
+    resto, itens = livre, []
+    for n in abertas:
+        cabe = n['custo'] <= resto
+        if cabe:
+            resto -= n['custo']
+        itens.append({'id': n['id'], 'nome': n['jogador']['nome'], 'clube': n['jogador'].get('clube') or '',
+                      'pos': n.get('para'), 'previsto': n['previsto'], 'custo': n['custo'], 'cabe': cabe,
+                      'emprestimo': n.get('tipo') == 'emprestimo'})
+    falta = total - max(livre, 0)
+    return {'verba': orcamento, 'comprometido': comp, 'livre': max(livre, 0), 'total': total,
+            'falta': int(-(-falta // 100_000) * 100_000), 'itens': itens,
+            'chave': ','.join(sorted(n['id'] for n in abertas))}
+
+
+def _avisar_verba(m, orcamento, hoje, engine, clube):
+    """Manda uma vez a lista do diretor quando a soma passa da verba (de novo só se mudarem as negociações)."""
+    p = plano_verba(m, orcamento)
+    if not p:
+        m['plano_verba_aviso'] = None
+        return
+    if m.get('plano_verba_aviso') == p['chave']:
+        return
+    m['plano_verba_aviso'] = p['chave']
+    linhas = '\n'.join(f"{i + 1}. {x['nome']} ({x['clube']}): uns {_eur(x['custo'])}, resposta até {_dbr(x['previsto'])}"
+                        f" · {'cabe' if x['cabe'] else 'NÃO cabe'}" for i, x in enumerate(p['itens']))
+    _msg(engine, d2s(hoje), 'Verba de transferências: precisamos decidir',
+         f"Professor, as negociações abertas somam uns {_eur(p['total'])} e a verba livre é de {_eur(p['livre'])}. "
+         f"Faltam uns {_eur(p['falta'])}. Vou fechando nesta ordem:\n{linhas}\n"
+         "Dá para remanejar dos salários, pedir verba extra à diretoria ou desistir de alguém para priorizar outro. "
+         'Está tudo no quadro da Diretoria de futebol (Elenco > Mercado).', clube)
+
+
 def _dbr(s):
     d = s2d(s)
     return f'{d.day:02d}/{d.month:02d}/{d.year}'
@@ -859,6 +905,7 @@ def processar(state, engine, hoje, meu_tid, clube, elenco, orcamento=None, pool_
     for n in m['negociacoes']:
         if n['status'] == 'negociando' and s2d(n['previsto']) <= hoje:
             _resolver_compra(state, m, n, hoje, meu_tid, orc, jan, engine, clube)
+    _avisar_verba(m, orcamento, hoje, engine, clube)
     for p in m['propostas']:
         if p['status'] == 'consulta' and s2d(p['prazo']) < hoje:
             p['status'], p['motivo'] = 'expirada', 'O técnico não respondeu a tempo; a diretoria recusou.'
@@ -884,7 +931,7 @@ def processar(state, engine, hoje, meu_tid, clube, elenco, orcamento=None, pool_
 
 
 # ---------------------------------------------------------------- tela
-def view(state, hoje):
+def view(state, hoje, orcamento=None):
     m = _m(state)
     jan = janela(state, hoje)
     neg = m['negociacoes']
@@ -900,4 +947,5 @@ def view(state, hoje):
         'propostas_passadas': [p for p in m['propostas'] if p['status'] in ('recusada', 'expirada')][-6:][::-1],
         'prioridades': m.get('prioridades') or [], 'listados': m.get('listados') or [],
         'busca': m.get('busca'), 'observados': (m.get('observados') or [])[::-1],
+        'plano_verba': plano_verba(m, orcamento),
     }

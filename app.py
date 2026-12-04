@@ -3756,7 +3756,8 @@ class App:
         if st is None:
             return None
         try:
-            v = mercado.view(st, sim.s2d(st['data']) if st.get('data') else None)
+            v = mercado.view(st, sim.s2d(st['data']) if st.get('data') else None,
+                             (st.get('dinheiro') or {}).get('orc_transf'))
             v['efetivar'] = 'nao' if not CFG.get('efetivar_transferencias', True) else 'sim' if 'transferencia' in CFG.get('gravacoes_confirmadas', []) else \
                 'teste' if self.no_slot_teste() else 'nao'
             v['no_teste'] = bool(self.no_slot_teste())
