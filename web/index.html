@@ -1740,7 +1740,9 @@ function avatarPost(a,tec,nm){if(tec){const f=fotoTec('feliz','av');return f?`<d
 const verificado=a=>/oficial$|jornalista/i.test(a);
 function nomePost(a){const t=a.replace('@','').replace(/_/g,' ');return t.charAt(0).toUpperCase()+t.slice(1)}
 function midiaPost(p,ns){if(p.empresa)return `<div class="mid"><div class="nmedia logo-m">${logo(p.empresa)}</div></div>`;
-  if(['euforia','feliz','neutro','chateado','revolta'].includes(p.humor)){const n=ns.find(x=>x.gp!=null&&x.data==p.data);if(n)return `<div class="mid"><div class="nmedia">${placarHTML(n)}</div></div>`}
+  if(p.placar)return `<div class="mid"><div class="nmedia">${placarHTML(p.placar)}</div></div>`;
+  if(p.aovivo)return '';
+  if(['euforia','feliz','neutro','chateado','revolta'].includes(p.humor)){const n=ns.filter(x=>x.gp!=null&&x.data==p.data).pop();if(n)return `<div class="mid"><div class="nmedia">${placarHTML(n)}</div></div>`}
   return ''}
 function rFeed(){const m=S.mundo||{posts:[]};const ns=m.noticias||[];const ops=m.opcoes_post||[];const t=m.torcida??50;
   const emo=t>=85?'🔥':t>=65?'😄':t>=45?'😐':t>=25?'😠':'😡';

@@ -1237,3 +1237,8 @@ VERSÃO 4.43.0 · experimento dos lances (precisa reabrir o PES)
   dados dos dois times em partida_lances.bin (pasta GOGOSZ\AppCarreira). Com uma foto da tela de estatísticas
   no fim do jogo (finalizações, chutes no gol, defesas) dá para achar onde o jogo conta esses lances e depois
   fazer a torcida reagir a chutes perigosos e defesas durante o jogo.
+
+VERSÃO 4.43.1 · placar certo nos posts ao vivo
+- Os posts da torcida durante o jogo mostravam o placar do jogo anterior (no Palmeiras x Chapecoense apareceu
+  "Athletico 0 x 3 Palmeiras"). Agora cada post ao vivo leva o placar do momento em que foi escrito. Os posts ao
+  vivo antigos ficam sem o quadro do placar.

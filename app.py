@@ -1603,9 +1603,11 @@ class App:
                 pj['atras'] = pj['atras'] or gp < gc
                 pj['frente'] = pj['frente'] or gp > gc
                 st['aovivo_partida'] = pj
+                placar = {'gp': gp, 'gc': gc, 'casa': lado_meu == 'casa', 'adv_id': adv_id,
+                          'adv': self._nome_clube(adv_id)}
                 for autor, txt, humor in posts:
                     m.setdefault('posts', []).append({'data': st.get('data'), 'autor': autor, 'texto': txt,
-                                                      'humor': humor, 'aovivo': True,
+                                                      'humor': humor, 'aovivo': True, 'placar': placar,
                                                       'curtidas': rnd.randint(30, 4000) if autor != '@torcida_aovivo' else 0,
                                                       'reposts': rnd.randint(1, 400) if autor != '@torcida_aovivo' else 0,
                                                       'respostas': []})
@@ -1619,8 +1621,10 @@ class App:
         adv_id = dados.get('fora') if lado_meu == 'casa' else dados.get('casa')
         adv = self._nome_clube(adv_id)
         r = random.Random(f"aov|{st.get('data')}|{adv_id}|{gp}{gc}")
+        placar = {'gp': gp, 'gc': gc, 'casa': lado_meu == 'casa', 'adv_id': adv_id, 'adv': adv}
         post = lambda txt, humor: m.setdefault('posts', []).append(
             {'data': st.get('data'), 'autor': '@torcida_aovivo', 'texto': txt, 'humor': humor, 'aovivo': True,
+             'placar': placar,
              'curtidas': r.randint(40, 2500), 'reposts': r.randint(2, 300), 'respostas': []})
         for e in novos:
             if e.get('tipo') == 'inicio':
