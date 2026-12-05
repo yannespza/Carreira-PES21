@@ -1321,6 +1321,15 @@ VERSÃO 4.48.1 · atualização não trava mais no limite do GitHub
   acabava e o botão de atualizar sumia sem avisar. Agora a consulta fica guardada por 15 minutos e, se o limite acabar,
   o app usa outro caminho do GitHub para conferir e baixar a versão nova.
 
+VERSÃO 4.52.0 · mercado de jogadores volta para o PES
+- O app não contrata, não vende e não empresta mais jogadores: isso agora é feito no menu do PES (Negociações).
+  Saíram a aba Mercado (auxiliar, busca, indicar ao diretor), 'Colocar à venda', os empréstimos da Gestão e o
+  'Emprestar direto da base'. Propostas do app pelos seus jogadores também param.
+- O que já estava acertado pelo diretor continua e chega ao elenco normalmente. O que ainda estava em conversa foi
+  encerrado (o diretor manda uma mensagem com os nomes).
+- Com o diretor fica o dinheiro: remanejar entre transferências e salários e pedir verba extra ao presidente, em
+  Comercial > Finanças.
+
 VERSÃO 4.51.0 · valores reais da América do Sul, euros ao lado e poder de compra pelo balanço real
 - Jogadores de clubes da América do Sul agora valem o que valem no mercado real (Transfermarkt 2026): cada liga tem o
   valor total e o jogador mais caro de verdade (Brasileirão ~€ 1,8 bi e mais caro € 35 mi; Argentina ~€ 990 mi e

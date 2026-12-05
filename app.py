@@ -1182,7 +1182,7 @@ class App:
                         self.persist()
                 except Exception:
                     log(traceback.format_exc())
-            if set(((self.state or {}).get('mercado') or {}).get('listados') or []) != set((self.state or {}).get('lista_save_quer') or []):
+            if self.mercado_ligado() and set(((self.state or {}).get('mercado') or {}).get('listados') or []) != set((self.state or {}).get('lista_save_quer') or []):
                 try:
                     with LOCK:
                         self.lista_venda_no_save()
@@ -3611,7 +3611,51 @@ class App:
         except Exception:
             return None
 
+    def mercado_ligado(self):
+        """4.52: contratações, empréstimos, auxiliar e busca de jogadores pelo app (desligado: tudo no PES)."""
+        return bool(CFG.get('mercado_app', False))
+
+    def _mercado_desligar(self, hoje):
+        """Uma vez: encerra as negociações e pedidos de empréstimo ainda em andamento no app (os já acertados
+        continuam até chegar ao jogo) e avisa pelo diretor."""
+        st = self.state
+        if st.get('mercado_desligado'):
+            return
+        m = mercado._m(st)
+        nomes = []
+        for n in m['negociacoes']:
+            if n['status'] == 'negociando':
+                n['status'], n['motivo'] = 'cancelada', 'mercado do app desligado'
+                nomes.append(n['jogador']['nome'])
+        for pr in m['propostas']:
+            if pr['status'] == 'consulta':
+                pr['status'] = 'expirada'
+        for e in gestao_elenco._g(st)['emprestimos']:
+            if e['status'] == 'negociando':
+                e['status'] = 'cancelado'
+                nomes.append(e['nome'])
+        st['mercado_desligado'] = sim.d2s(hoje) if hoje else True
+        txt = ('Professor, a partir de agora as contratações, vendas e empréstimos ficam com você no menu do PES '
+               '(Negociações). Comigo fica o dinheiro: remanejar entre transferências e salários e pedir verba extra '
+               'ao presidente, em Comercial > Finanças.')
+        if nomes:
+            txt += '\nEncerrei o que ainda estava em conversa: ' + ', '.join(nomes) + '.'
+        acert = [n['jogador']['nome'] for n in m['negociacoes'] if n['status'] in ('acertada', 'pronta')
+                 and not (n.get('no_jogo') or {}).get('gravado')]
+        if acert:
+            txt += '\nO que já estava acertado continua e chega ao elenco normalmente: ' + ', '.join(acert) + '.'
+        gestao_elenco._msg(self.engine, sim.d2s(hoje) if hoje else st.get('data'), 'Mercado: agora pelo PES', txt,
+                           self.clube())
+
     def mercado_processar(self, car):
+        if not self.mercado_ligado():
+            try:
+                self._mercado_desligar(car.date)
+                gestao_elenco.processar_emprestimos(self.state, car.date, mercado.janela(self.state, car.date),
+                                                    self.clube(), self.engine)
+            except Exception:
+                log(traceback.format_exc())
+            return
         try:
             orc = (car.money() or {}).get('orc_transf')
             st_ = {x['id']: x for x in (self.estatisticas or {}).get('jogadores', [])}
@@ -4424,6 +4468,7 @@ class App:
             empresas.append({'nome': n, **e, 'global': sim.e_global(n, e), 'ref': sim.REFERENCIAS.get(n)})
         return {
             'pronto': self.state is not None, 'versao': VERSAO,
+            'mercado_app': self.mercado_ligado(),
             'eventos_jogo': (getattr(self, 'eventos_jogo', None) or [])[-12:],
             'config': {'problemas': config_status(), 'pasta_jogo': CFG.get('pasta_jogo', ''),
                        'pasta_saves': CFG.get('pasta_saves', ''), 'pasta_logos': CFG.get('pasta_logos', ''),
@@ -4904,8 +4949,12 @@ class H(BaseHTTPRequestHandler):
                                                         A.estatisticas, eng, A.tid())
                         A.renovacoes_no_jogo()
                     elif u.path == '/api/elenco/base':
+                        if body.get('acao') == 'emprestar' and not A.mercado_ligado():
+                            return self.send(400, {'erro': 'Empréstimos agora são feitos no PES (Negociações).'})
                         gestao_elenco.base_decidir(st, int(body['id']), body.get('acao'), A.juniores or [], hoje, clube, eng)
                     elif u.path == '/api/elenco/emprestar':
+                        if not A.mercado_ligado():
+                            return self.send(400, {'erro': 'Empréstimos agora são feitos no PES (Negociações).'})
                         gestao_elenco.emprestar(st, int(body['id']), A.elenco or [], hoje, clube, eng)
                     elif u.path == '/api/elenco/insatisfeito':
                         gestao_elenco.responder_insatisfeito(st, int(body['id']), body.get('acao'), hoje, clube, eng)
@@ -4935,6 +4984,9 @@ class H(BaseHTTPRequestHandler):
             if A.state is None:
                 return self.send(400, {'erro': 'Carregue uma carreira primeiro.'})
             hoje = sim.s2d(A.state['data']) if A.state.get('data') else None
+            if not A.mercado_ligado() and u.path in ('/api/mercado/varrer', '/api/mercado/buscar', '/api/mercado/indicar',
+                                                     '/api/mercado/listar', '/api/mercado/responder'):
+                return self.send(400, {'erro': 'Mercado do app desligado: contratações, vendas e empréstimos no PES.'})
             try:
                 with LOCK:
                     if u.path == '/api/mercado/varrer':
