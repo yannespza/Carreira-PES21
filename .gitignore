@@ -10,3 +10,6 @@ data/logos_map.json
 data/kits_base/
 wheels/
 data/times/
+# tudo que o app gera no PC fica fora do GitHub (inclui o token da copia remota)
+data/*
+!data/config.json

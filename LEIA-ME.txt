@@ -409,7 +409,7 @@ Novidades da 2.4:
 - Redes sociais com respostas, curtidas e compartilhamentos; o técnico pode publicar posts que mexem
   com a torcida.
 - Sala de imprensa com a sua foto real: envie fotos em Mídia > Sala de imprensa > Fotos do técnico
-  (feliz, neutro, irritado). O fundo da foto sai sozinho. Nome do técnico: Técnico (pode mudar).
+  (feliz, neutro, irritado). O fundo da foto sai sozinho. Nome do técnico: você escolhe nas configurações.
 
 Novidades da 2.3:
 - Classificação do campeonato na aba Clube, lida direto do save (pontos, jogos, vitórias, empates,
