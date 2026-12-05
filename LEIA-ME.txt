@@ -1321,6 +1321,14 @@ VERSÃO 4.48.1 · atualização não trava mais no limite do GitHub
   acabava e o botão de atualizar sumia sem avisar. Agora a consulta fica guardada por 15 minutos e, se o limite acabar,
   o app usa outro caminho do GitHub para conferir e baixar a versão nova.
 
+VERSÃO 4.52.1 · varredura de erros
+- Notícias de sequência (invencibilidade, vitórias e derrotas seguidas) saíam repetidas quando vários jogos novos
+  chegavam de uma vez (ex.: 'não perde há 5 partidas' 7 vezes em 01/01). Agora cada sequência conta só até o jogo
+  dela e a mesma manchete não se repete.
+- Mensagens ainda não lidas não somem mais quando chegam várias novas (antes a caixa guardava só as 10 últimas).
+- Celular: a tabela de Fadiga rola para o lado e o seletor de carreira cabe na tela.
+- Limpeza de código sem efeito na tela (rota repetida, sobras).
+
 VERSÃO 4.52.0 · mercado de jogadores volta para o PES
 - O app não contrata, não vende e não empresta mais jogadores: isso agora é feito no menu do PES (Negociações).
   Saíram a aba Mercado (auxiliar, busca, indicar ao diretor), 'Colocar à venda', os empréstimos da Gestão e o

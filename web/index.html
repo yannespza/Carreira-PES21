@@ -715,7 +715,8 @@ nav#nav a.on:before{background:var(--lime) !important;box-shadow:0 0 10px var(--
   .kv{grid-template-columns:1fr !important}
   .tl{overflow-x:auto;flex-wrap:nowrap;max-width:100vw}
   html,body{overflow-x:hidden}
-  /* 4.31: tudo cabe na largura do celular, sem arrastar para o lado */
+  @media(max-width:700px){#saveSel{max-width:100%}#sub span{max-width:100%;overflow:hidden}}
+/* 4.31: tudo cabe na largura do celular, sem arrastar para o lado */
   section,.box,.pj{min-width:0 !important;max-width:100% !important}
   .cards{display:flex !important;flex-wrap:wrap !important}
   .cards .card{flex:1 1 calc(50% - 10px) !important;min-width:calc(50% - 10px) !important;max-width:100%}
@@ -2307,8 +2308,8 @@ JOGO_R.fad=()=>{const M=S.matchday||{},R=M.riscos||[],F=M.forca||{};
    ${(M.altitude_energia||{}).teto?`<p style="font-size:13px">⛰️ <b>Altitude:</b> o time entra em campo com no máximo <b>${M.altitude_energia.teto}%</b> de energia (${esc(M.altitude_energia.motivo)}). Cansa mais cedo: guarde substituições para o 2º tempo.</p>`:''}
    <p style="font-size:13px">No jogo: ${F.valor?`o adversário entra com <b>+${F.valor}</b> de força (${esc(F.motivos.join(', '))}).`:'sem força extra para o adversário.'}${F.nossa?` Nosso time entra com <b>${F.nossa>0?'+':''}${F.nossa}</b> (${esc((F.motivos_nossa||[]).join(', '))}).`:''}
    <label style="margin-left:10px"><input type="checkbox" id="forcaOn" ${F.ligado?'checked':''} onchange="api('/api/fadiga/forca',{ligado:this.checked}).then(load)"> aplicar dentro do jogo</label></p>
-   <table class="tb"><tr><th style="text-align:left">Jogador</th><th>Risco</th><th>Jogos seguidos</th><th>Min. em 14 dias</th><th>Energia no fim do último jogo</th><th>Carga</th><th>Se jogar</th></tr>
-   ${R.map(r=>`<tr><td style="text-align:left">${ftMini(r.id)}<small style="color:var(--mut)">${esc(r.pos)}</small> ${esc(r.nome)}</td><td><span class="nivel" style="background:${NIV[r.nivel][0]}">${NIV[r.nivel][1]}</span></td><td>${r.seq}</td><td>${r.min14}</td><td>${r.energia_fim!=null?`<b style="color:${r.energia_fim<=25?'#ff5b5b':r.energia_fim<=40?'#f5c542':'inherit'}">${r.energia_fim}%</b>`:''}</td><td>${r.carga||''}</td><td>${r.prob?`<b style="color:#ff5b5b">${Math.round(r.prob*100)}% de lesão</b>`:r.nivel=='amarelo'?'limitar a 45 min':''}</td></tr>`).join('')}</table>
+   <div style="overflow-x:auto"><table class="tb"><tr><th style="text-align:left">Jogador</th><th>Risco</th><th>Jogos seguidos</th><th>Min. em 14 dias</th><th>Energia no fim do último jogo</th><th>Carga</th><th>Se jogar</th></tr>
+   ${R.map(r=>`<tr><td style="text-align:left">${ftMini(r.id)}<small style="color:var(--mut)">${esc(r.pos)}</small> ${esc(r.nome)}</td><td><span class="nivel" style="background:${NIV[r.nivel][0]}">${NIV[r.nivel][1]}</span></td><td>${r.seq}</td><td>${r.min14}</td><td>${r.energia_fim!=null?`<b style="color:${r.energia_fim<=25?'#ff5b5b':r.energia_fim<=40?'#f5c542':'inherit'}">${r.energia_fim}%</b>`:''}</td><td>${r.carga||''}</td><td>${r.prob?`<b style="color:#ff5b5b">${Math.round(r.prob*100)}% de lesão</b>`:r.nivel=='amarelo'?'limitar a 45 min':''}</td></tr>`).join('')}</table></div>
    <p style="font-size:12px;color:var(--mut)">Jogo seguido = intervalo de até 4 dias. Ficar fora de um jogo zera a sequência. Energia no fim = a barra de verdade no apito final (lida do jogo): até 40% sobe um nível de risco, até 25% vai direto ao vermelho. Quem joga no vermelho pode sofrer lesão muscular (vai para o departamento médico do app). A força extra do adversário usa o mesmo mecanismo do Dynamic_Difficulty do patch.</p></div>`};
 JOGO_R.log=()=>{const M=S.matchday||{},L=M.logistica||{};
   if(!L.fora)return '<div class="box"><div class="empty">O próximo jogo é em casa: sem viagem.</div></div>';

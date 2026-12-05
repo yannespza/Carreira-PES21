@@ -398,8 +398,11 @@ class Mundo:
             from .gestao import moral_ajuste
             moral_ajuste(self.s, '*', 1 if tipo == 'goleada' else -1, p['data'],
                          'goleada' if tipo == 'goleada' else 'goleada sofrida', 7)
-        # sequências
-        seq = self.s.get('partidas', [])
+        # sequências: contadas até ESTE jogo (antes contava até o último da lista e, com vários jogos novos de uma vez,
+        # a mesma manchete de sequência saía repetida)
+        todas = self.s.get('partidas', [])
+        idx = next((i for i, x in enumerate(todas) if x is p or x.get('chave') == p.get('chave')), len(todas) - 1)
+        seq = todas[:idx + 1]
         n = 0
         alvo = p['res']
         for x in reversed(seq):
@@ -407,7 +410,7 @@ class Mundo:
                 n += 1
             else:
                 break
-        if alvo == 'V' and n >= 3:
+        if alvo == 'V' and n >= 3 and not self._ja_noticiou('seq_vitorias', n):
             self.noticia('seq_vitorias', p['data'], r, destaque=True, n=n); self._torcida(2)
             from .gestao import moral_ajuste
             moral_ajuste(self.s, '*', 1, p['data'], f'{n} vitórias seguidas', 10)
@@ -418,9 +421,9 @@ class Mundo:
                 inv += 1
             else:
                 break
-        if inv in (5, 8, 10, 15, 20):
+        if inv in (5, 8, 10, 15, 20) and not self._ja_noticiou('invicto', inv):
             self.noticia('invicto', p['data'], r, destaque=True, n=inv)
-        if alvo == 'D' and n >= 3:
+        if alvo == 'D' and n >= 3 and not self._ja_noticiou('seq_derrotas', n):
             self.noticia('seq_derrotas', p['data'], r, destaque=True, n=n); self._torcida(-3)
             from .gestao import moral_ajuste
             moral_ajuste(self.s, '*', -1, p['data'], f'{n} derrotas seguidas', 10)
@@ -432,6 +435,10 @@ class Mundo:
         if humor == 'chateado' and t <= 30:
             humor = 'revolta'
         self.posts(humor, p['data'], r, n=3, adv=adv, placar=placar, _dest=self.destaques.get(p['data']))
+
+    def _ja_noticiou(self, tipo, n):
+        """A mesma manchete de sequência (tipo + tamanho) já saiu entre as últimas notícias?"""
+        return any(x.get('tipo') == tipo and str(x.get('n')) == str(n) for x in self.m.get('noticias', [])[-12:])
 
     def _provocacao(self, p, adv, nome_c, gp, gc, r):
         """Depois do clássico, a torcida rival e a nossa se provocam nas redes."""

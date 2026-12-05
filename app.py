@@ -1103,13 +1103,14 @@ class App:
             jsave(self.state_path, self.state)
 
     def _limpar_mensagens(self, manter=10):
-        """Caixa de mensagens: só as 10 mais recentes (e as que ainda têm proposta aberta para responder)."""
+        """Caixa de mensagens: as 10 mais recentes, as não lidas (até 30) e as que têm proposta aberta para responder."""
         ms = self.state.get('mensagens')
         if not ms or len(ms) <= manter:
             return
         abertas = {o['id'] for o in self.state.get('ofertas', []) if o.get('status') in ('aberta', 'aguardando')}
         ult = ms[-manter:]
-        guardar = [m for m in ms[:-manter] if m.get('oferta_id') in abertas]
+        # 4.52.1: mensagem ainda não lida também fica (antes sumia se chegassem 10 novas antes de você abrir)
+        guardar = [m for m in ms[:-manter] if m.get('oferta_id') in abertas or not m.get('lida')][-30:]
         self.state['mensagens'] = guardar + ult
 
     # ----- leitura do save -----
@@ -4830,10 +4831,8 @@ class H(BaseHTTPRequestHandler):
             ativo = bool(body.get('ativo'))
             CFG['celular'] = ativo
             if ativo and not CFG.get('celular_token'):
-                import secrets
                 CFG['celular_token'] = codigo_celular()
             if body.get('novo_codigo'):
-                import secrets
                 CFG['celular_token'] = codigo_celular()
             jsave(os.path.join(DATA, 'config.json'), CFG)
             threading.Timer(1.0, reiniciar).start()
@@ -5544,8 +5543,6 @@ class H(BaseHTTPRequestHandler):
                     for m in A.state['mensagens']:
                         m['lida'] = True
                     A.persist(); return self.send(200, {'ok': True})
-                if u.path == '/api/aviso/ok':
-                    A._aviso_ok(); return self.send(200, {'ok': True})
                 if u.path == '/api/kits/testar':
                     # grava só o uniforme escolhido com os contratos ativos + assinados, para conferir no jogo
                     fam = body.get('familia') or next(iter(kits.FAMILIAS))

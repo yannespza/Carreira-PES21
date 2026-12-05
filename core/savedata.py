@@ -599,7 +599,6 @@ def preparar_negocio(data: bytearray, pid, nreg, de_cru, para_cru, valor_euros, 
     if not validos:
         raise ValueError('ainda não há nenhum negócio feito pelo jogo neste save para servir de modelo '
                          '(faça uma compra ou venda pelo jogo uma vez)')
-    meu = lambda r: struct.unpack_from('<I', data, r + (30 if venda else 6))[0]
     modelo = next((r for r in validos if (data[r + 18] == 1) == bool(venda)), validos[0])
     for r in validos:
         if struct.unpack_from('<I', data, r + 38)[0] == pid and data[r + 10] in (2, 4):
