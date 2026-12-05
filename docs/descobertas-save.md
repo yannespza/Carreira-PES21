@@ -100,3 +100,9 @@ O contrato (TRAVA, `Career.write`, espaço de teste, `gravacao_liberada`) contin
 - `ctx.mis` chega como userdata: use `ffi.cast("char*", ctx.mis)` (como o Dynamic_Difficulty). `memory.read(numero, n)` funciona.
 - Pesquisa de memória encerrada (21/11): busca de estatísticas (captura v1–v5), estatísticas por print com IA e o leitor de memória saíram no 4.11.0. Na inicialização o app tira `AppCarreiraCaptura.lua` e `AppCarreiraMemoria.lua` do jogo (`ingame.remover_modulo`). `AppCarreiraAoVivo.lua` não grava mais sondas nos gols (`m.sondar_gols = false`).
 
+
+## GOGOSZ Ultimate (05/12/2026)
+- NÃO usa Sider (tudo integrado no jogo; launcher próprio parecido com a Steam, com atualizações e provável verificação de arquivos). Tudo o que dependia do Sider para (módulos AppCarreira*.lua, kitserver, crowd/weather). O app não deve mais colocar arquivos na pasta do jogo.
+- Critério do usuário: só vale migrar se o que o app faz valer NA HORA no jogo, sem voltar ao menu. Renovação/contratos, compras/vendas/empréstimos e lista de transferências nunca valeram na hora (o jogo monta isso ao salvar/carregar) → ficam no PES.
+- Ferramenta de teste `recursos/teste_ultimate.py` (+ `recursos/Teste Ultimate.bat`), fora do app, se eleva a administrador: lista processos e módulos carregados (procura carregador escondido), procura no exe as assinaturas antigas (orçamento `8B 87 F4 CB 6E 01…`, energia `F7 7D 18 48 83 C4 30`, TEMPO), acha o orçamento na memória (do save via `savedata.find_finance_block` ou pelo valor da tela em € ou R$/4,3; confirma pela cópia em +0x10 e teto em +0x14; numpy) e testa somar € 1 mi e voltar. Relatório em `recursos/resultado_teste_ultimate.txt`.
+- Se der certo: trocar o AppCarreiraJogo.lua por leitura/escrita externa (ReadProcessMemory/WriteProcessMemory, ajudante administrador como o da janela 4.34), achando tudo por assinatura a cada abertura do jogo.
