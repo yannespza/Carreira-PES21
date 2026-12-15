@@ -10,6 +10,14 @@ memória. Este programa:
   4. achando a tabela, lê TODOS os jogadores dela e grava em data\\nomes_memoria.json (o app usa na hora).
 Tudo o que ele viu vai também para data\\nomes_diagnostico.txt (para o Claude analisar se algo não bater).
 
+5.0.5: na mesma passada ele também procura, SÓ LENDO:
+  5. a carreira carregada na memória: pedaços do save (já decifrado) servem de "impressão digital"; onde vários
+     batem no mesmo lugar, ele copia aquele trecho da memória e compara com o save (o que mudou = o que o jogo
+     e os scripts do patch, como o calendário do ScheduleGOGOSZ, alteraram e ainda não gravaram);
+  6. o nome do seu clube (texto) e o que está em volta (tabelas de times);
+  7. a ficha COMPLETA (312 bytes) de cada jogador achado, não só nome e atributos.
+Isso vai para a pasta data\\memoria (arquivos .gz). Nada disso é usado pelo app ainda: é para o Claude estudar.
+
 Use com o PES aberto e a carreira carregada (pode ficar no menu da Liga Master).
 """
 import ctypes
@@ -28,6 +36,9 @@ sys.path.insert(0, PASTA_APP)
 DATA = os.path.join(PASTA_APP, 'data')
 SAIDA = os.path.join(DATA, 'nomes_memoria.json')
 DIAG = os.path.join(DATA, 'nomes_diagnostico.txt')
+PASTA_MEM = os.path.join(DATA, 'memoria')
+BLOCO = 64 * 2**20
+SOBRA = 4096                  # blocos se sobrepõem um pouco para não perder o que cai na emenda
 R = 312                       # ficha de jogador do PES 2021 (a mesma do EDIT)
 NOME = 0x36
 POSICOES = ['GL', 'ZAG', 'LE', 'LD', 'VOL', 'MEI', 'ME', 'MD', 'MEI', 'PE', 'PD', 'ATA', 'ATA']
@@ -65,7 +76,7 @@ def ids_do_save():
         jr = [j['id'] if isinstance(j, dict) else j for j in (savedata.juniores(d) if hasattr(savedata, 'juniores') else [])]
     except Exception:
         jr = []
-    return ids, jr
+    return ids, jr, d, (car.clube or '')
 
 
 # ---------------- memória do jogo (só leitura) ----------------
@@ -152,7 +163,7 @@ def ficha(b, o):
         return None
     pos = (int.from_bytes(b[o + 0x21:o + 0x23], 'little') >> 5) & 15
     return pid, {'nome': nm, 'altura': b[o + 0x0a], 'pos': POSICOES[pos] if pos < len(POSICOES) else '',
-                 'ficha': b[o:o + NOME].hex()}
+                 'ficha': b[o:o + NOME].hex(), '_raw': bytes(b[o:o + R])}
 
 
 def varrer_tabela(b, o):
@@ -177,10 +188,67 @@ def texto_perto(b, o, ate=0x140):
     return (m.start() + 4, m.group().decode('utf-8', 'replace')) if m else None
 
 
+# ---------------- impressões digitais do save ----------------
+def digitais(d, quantas=16, tam=32):
+    """Pedaços de 32 bytes espalhados pelo save, com bytes bem variados (nada de trechos de zeros), para
+    reconhecer a carreira se ela estiver copiada na memória."""
+    out = []
+    for k in range(1, quantas + 1):
+        o = len(d) * k // (quantas + 1)
+        fim = min(len(d) - tam, o + 8192)
+        while o < fim:
+            w = d[o:o + tam]
+            if len(set(w)) >= 18:
+                out.append((o, bytes(w)))
+                break
+            o += 16
+    return out
+
+
+def ler_faixa(h, end, n):
+    """Lê n bytes a partir de end; pedaços que o Windows não deixa ler ficam zerados."""
+    partes, ok = [], 0
+    for p in range(0, n, 2**20):
+        m = min(2**20, n - p)
+        b = ler(h, end + p, m)
+        if b and len(b) == m:
+            ok += m
+            partes.append(b)
+        else:
+            partes.append(b'\0' * m)
+    return b''.join(partes), ok / max(1, n)
+
+
+def gravar_gz(nome, dados):
+    import gzip
+    os.makedirs(PASTA_MEM, exist_ok=True)
+    with gzip.open(os.path.join(PASTA_MEM, nome), 'wb', compresslevel=6) as f:
+        f.write(dados)
+
+
+def comparar(save, mem):
+    """Quanto da cópia na memória é igual ao save e onde estão as diferenças (trechos)."""
+    import numpy as np
+    a = np.frombuffer(save, np.uint8)
+    b = np.frombuffer(mem[:len(save)], np.uint8)
+    dif = np.flatnonzero(a != b)
+    trechos = []
+    if len(dif):
+        ini = ant = int(dif[0])
+        for x in dif[1:]:
+            x = int(x)
+            if x - ant > 32:
+                trechos.append((ini, ant - ini + 1))
+                ini = x
+            ant = x
+        trechos.append((ini, ant - ini + 1))
+    return 1 - len(dif) / max(1, len(a)), trechos
+
+
 def main():
     os.makedirs(DATA, exist_ok=True)
-    diz('Leitura dos nomes dos jogadores na memória do PES —', time.strftime('%d/%m/%Y %H:%M:%S'))
-    ids, juniores = ids_do_save()
+    diz('Leitura da memória do PES (nomes e dados da carreira) —', time.strftime('%d/%m/%Y %H:%M:%S'))
+    ids, juniores, save, clube = ids_do_save()
     alvo = [i for i in ids if i][:16]
     diz('ids procurados:', alvo)
     if os.name != 'nt':
@@ -195,23 +263,35 @@ def main():
         diz('O Windows não deixou ler o jogo (erro', ctypes.get_last_error(), '). Tente com o botão direito >',
             '"Executar como administrador" no .bat.')
         return
-    diz(f'PES aberto (processo {pid}). Procurando... (pode levar 1 a 3 minutos)')
+    diz(f'PES aberto (processo {pid}). Procurando... (pode levar de 2 a 6 minutos; não feche o jogo)')
     padroes = {i: struct.pack('<I', i) for i in alvo}
+    dig = digitais(save)
+    textos = {}
+    if clube:
+        textos['utf8'] = clube.encode('utf-8')
+        textos['utf16'] = clube.encode('utf-16-le')
+    diz(f'Save: {len(save)} bytes · {len(dig)} impressões digitais · texto procurado: "{clube}"')
     achados = {}                 # pid -> ficha
     deltas = Counter()
     exemplos = []
-    bons_312 = 0
-    lido_total = 0
+    hits_dig = {}                # endereço -> deslocamento no save
+    hits_txt = {}                # endereço -> (tipo, 2 KB em volta)
+    lido_total, aviso = 0, 2**30
     t0 = time.time()
     for base, size in regioes(h):
         pos = 0
         while pos < size:
-            n = min(64 * 2**20, size - pos)
-            b = ler(h, base + pos, n)
+            ini = pos
+            n = min(BLOCO, size - pos)
             pos += n
+            b = ler(h, base + ini, min(n + SOBRA, size - ini))
             if not b:
                 continue
-            lido_total += len(b)
+            lido_total += n
+            if lido_total >= aviso:
+                print(f'  ... {lido_total / 2**30:.0f} GB lidos ({time.time() - t0:.0f} s)')
+                aviso += 2**30
+            end0 = base + ini
             for i, pad in padroes.items():
                 s = 0
                 while True:
@@ -220,20 +300,38 @@ def main():
                         break
                     s = o + 1
                     if nome_em(b, o):
-                        bons_312 += 1
                         tab = varrer_tabela(b, o)
                         if len(tab) > len(achados) // 4 or i not in achados:
                             novos = {k: v for k, v in tab.items() if k not in achados}
                             if novos:
-                                diz(f'  tabela em 0x{base + pos - n + o:x}: +{len(novos)} fichas (id {i} = {tab.get(i, {}).get("nome")})')
+                                diz(f'  tabela em 0x{end0 + o:x}: +{len(novos)} fichas (id {i} = {tab.get(i, {}).get("nome")})')
                             achados.update(novos)
                     else:
                         tp = texto_perto(b, o)
                         if tp:
                             deltas[tp[0]] += 1
                             if len(exemplos) < 12:
-                                exemplos.append((i, base + pos - n + o, tp, b[max(0, o - 16):o + 0x100].hex()))
+                                exemplos.append((i, end0 + o, tp, b[max(0, o - 16):o + 0x100].hex()))
+            for off, pad in dig:
+                s = 0
+                while len(hits_dig) < 400:
+                    o = b.find(pad, s)
+                    if o < 0:
+                        break
+                    s = o + 1
+                    hits_dig[end0 + o] = off
+            for tipo, pad in textos.items():
+                s = 0
+                while len(hits_txt) < 60:
+                    o = b.find(pad, s)
+                    if o < 0:
+                        break
+                    s = o + 1
+                    if end0 + o not in hits_txt:
+                        hits_txt[end0 + o] = (tipo, bytes(b[max(0, o - 1024):o + 1024]), min(o, 1024))
     diz(f'Memória lida: {lido_total / 2**30:.1f} GB em {time.time() - t0:.0f} s')
+
+    # ---------- nomes (como antes) ----------
     meus = {i: achados[i]['nome'] for i in alvo if i in achados}
     diz(f'Do elenco: {len(meus)} de {len(alvo)} achados no formato de ficha (312 bytes).')
     for i, nm in meus.items():
@@ -246,11 +344,61 @@ def main():
             diz(f'  id {i} em 0x{end:x}: texto "{tp[1]}" a +0x{tp[0]:x}')
             diz('   ', hx)
     else:
+        brutos = b''.join(v.pop('_raw') for v in achados.values())
         with open(SAIDA, 'w', encoding='utf-8') as f:
             json.dump({'lido_em': time.strftime('%Y-%m-%d %H:%M:%S'), 'total': len(achados),
                        'jogadores': {str(k): v for k, v in achados.items()}}, f, ensure_ascii=False)
+        gravar_gz('fichas_completas.bin.gz', brutos)
         diz(f'\nPronto: {len(achados)} jogadores gravados em data\\nomes_memoria.json.')
         diz('O app passa a mostrar os nomes na próxima leitura do save (ou reinicie o app no botão ⏻).')
+
+    # ---------- a carreira na memória ----------
+    try:
+        diz('\nCarreira na memória:')
+        votos = Counter(end - off for end, off in hits_dig.items())
+        diz(f'  impressões digitais achadas: {len(hits_dig)} · lugares candidatos: {len(votos)}')
+        copias = [(b0, v) for b0, v in votos.most_common(6) if v >= 2][:3]
+        indice = {'save_bytes': len(save), 'copias': [], 'trechos': [], 'textos': []}
+        gravar_gz('save_decifrado.bin.gz', save)
+        for k, (b0, v) in enumerate(copias, 1):
+            mem, okf = ler_faixa(h, b0, len(save))
+            igual, dif = comparar(save, mem)
+            gravar_gz(f'carreira_memoria_{k}.bin.gz', mem)
+            diz(f'  cópia {k} em 0x{b0:x}: {v} impressões batem · {okf:.0%} legível · {igual:.1%} igual ao save · '
+                f'{len(dif)} trechos diferentes')
+            for o, n in sorted(dif, key=lambda t: -t[1])[:15]:
+                diz(f'     diferença em +0x{o:x} ({n} bytes)')
+            indice['copias'].append({'arquivo': f'carreira_memoria_{k}.bin.gz', 'endereco': b0, 'votos': v,
+                                     'legivel': okf, 'igual': igual, 'diferencas': dif[:5000]})
+        # impressões soltas (a carreira pode estar em pedaços): 64 KB em volta de cada uma
+        bases = [b0 for b0, _ in copias]
+        soltos = [(e, off) for e, off in sorted(hits_dig.items())
+                  if not any(b0 <= e < b0 + len(save) for b0 in bases)][:40]
+        pedacos = []
+        for e, off in soltos:
+            m = ler(h, e - 32768, 65536)
+            if m:
+                indice['trechos'].append({'endereco': e - 32768, 'save_off': off - 32768, 'pos': len(b''.join(pedacos)),
+                                          'tam': len(m)})
+                pedacos.append(m)
+        if pedacos:
+            gravar_gz('trechos_soltos.bin.gz', b''.join(pedacos))
+            diz(f'  {len(pedacos)} pedaços soltos (64 KB cada) guardados')
+        # o nome do clube e o que está em volta
+        blocos = []
+        for e, (tipo, m, rel) in sorted(hits_txt.items()):
+            indice['textos'].append({'endereco': e, 'tipo': tipo, 'pos': sum(len(x) for x in blocos), 'rel': rel,
+                                     'tam': len(m)})
+            blocos.append(m)
+        if blocos:
+            gravar_gz('texto_clube.bin.gz', b''.join(blocos))
+        diz(f'  "{clube}" na memória: {len(hits_txt)} vezes')
+        with open(os.path.join(PASTA_MEM, 'indice.json'), 'w', encoding='utf-8') as f:
+            json.dump(indice, f)
+        diz('  Tudo em data\\memoria. Avise o Claude: ele lê essa pasta daí mesmo.')
+    except Exception:
+        import traceback
+        diz(traceback.format_exc())
     k32.CloseHandle(h)
 
 

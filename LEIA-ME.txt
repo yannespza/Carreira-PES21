@@ -1,5 +1,11 @@
 APP DE CARREIRA 5 - GOGOSZ ULTIMATE (PES 2021)
 
+VERSÃO 5.0.5 (15/12/2026)
+- "Ler nomes dos jogadores.bat" agora aproveita a mesma leitura (só leitura, nada muda no jogo) para guardar
+  mais coisas em data\memoria, para estudo: a ficha completa de cada jogador, a cópia da carreira que o jogo
+  tem na memória (comparada com o save, mostra o que o jogo e o patch mudaram e ainda não gravaram, como o
+  calendário) e as tabelas em volta do nome do clube. O app ainda não usa esses arquivos.
+
 VERSÃO 5.0.4 (15/12/2026)
 - Escudo do seu clube volta a aparecer (vem do patch, como o dos outros clubes, enquanto os uniformes não
   estão preparados no app).
