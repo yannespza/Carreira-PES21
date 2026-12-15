@@ -1,5 +1,12 @@
 # App Carreira PES 2021 · mapa rápido
 
+> **RAMO `ultimate` = versão 5.x (GOGOSZ Ultimate), em MODO SÓ LEITURA.** A 4.52.1 (patch antigo) fica congelada na `main`.
+> Publicar a 5.x: `git push origin HEAD:ultimate` (o app 5 atualiza por `RAMO = 'ultimate'` em app.py). Nunca mande a 5.x para a `main`.
+> `core/so_leitura.py` recusa qualquer escrita na pasta do jogo e dos saves (a pasta do app fica liberada);
+> `aplicar_so_leitura()`/`SO_LEITURA_DESLIGA`/`SO_LEITURA_ROTAS` em app.py desligam na origem o que grava.
+> Instalado no PC em `F:\GOGOSZ ULTIMATE 2027\_mods_app\App Carreira 5` (atalho "Carreira PES 21 Ultimate").
+> Moeda do Ultimate: R$ = € x 6. Nomes de clubes vêm do save; nomes de jogadores ainda não (Database do patch cifrado).
+
 Leia isto antes de abrir arquivos. Para achar uma função, rode `py ferramentas\indice.py <termo>`.
 Ele mostra arquivo:linha de cada def/class/constante que bate, sem precisar ler os arquivos inteiros.
 
