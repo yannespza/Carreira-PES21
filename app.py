@@ -301,6 +301,34 @@ def _trocar_nomes(o, nome_de):
     return n
 
 
+_NOMES_MEM = {'mtime': None, 'nomes': {}}
+
+
+def nomes_memoria():
+    """5.0: no GOGOSZ Ultimate os nomes dos jogadores ficam no banco de dados do patch (cifrado), não no save.
+    'Ler nomes dos jogadores.bat' lê da memória do PES aberto e grava data/nomes_memoria.json."""
+    p = os.path.join(DATA, 'nomes_memoria.json')
+    try:
+        m = os.path.getmtime(p)
+    except OSError:
+        return {}
+    if _NOMES_MEM['mtime'] != m:
+        try:
+            js = json.load(open(p, encoding='utf-8')).get('jogadores') or {}
+            nomes = {}
+            for k, v in js.items():
+                nomes[int(k)] = {'nome': v.get('nome', ''), 'altura': v.get('altura'), 'pos': v.get('pos', '')}
+                if v.get('ficha'):
+                    try:
+                        savedata.FICHAS.setdefault(int(k), bytes.fromhex(v['ficha']))
+                    except ValueError:
+                        pass
+            _NOMES_MEM.update(mtime=m, nomes=nomes)
+        except Exception:
+            log(traceback.format_exc())
+    return _NOMES_MEM['nomes']
+
+
 def team_names():
     names = {}
     p = os.path.join(CFG.get('pasta_jogo', ''), 'GOGOSZ', 'kitserver', 'map.txt')
@@ -442,6 +470,7 @@ class App:
             ids = savedata.elenco(bytes(car.sf.data), idx)
             edit = os.path.join(os.path.dirname(car.path), 'EDIT00000000')
             nomes = savedata.nomes_jogadores(edit) if os.path.exists(edit) else {}
+            nomes = {**nomes_memoria(), **nomes}      # 5.0: nomes lidos da memória do PES (recursos/ler_nomes.py)
             el = [{'id': i, **nomes.get(i, {'nome': f'Jogador {i}', 'pos': ''})} for i in ids]
             self.aovivo.jogadores = nomes          # goleador ao vivo: id -> nome
             # moral = seta de condição do plano de jogo, lida do próprio save (conferida em 03/12/2026)
@@ -5655,7 +5684,7 @@ def _versao():
 VERSAO = _versao()
 REPO = 'yannespza/Carreira-PES21'
 RAMO = 'ultimate'   # 5.0: a versão do GOGOSZ Ultimate atualiza só por este ramo (a 4.x fica na main)
-ARQUIVOS_CODIGO = ('app.py', 'versao.txt', 'Abrir App.bat', 'Instalar.bat', 'LEIA-ME.txt', 'core/', 'web/', 'recursos/')
+ARQUIVOS_CODIGO = ('app.py', 'versao.txt', 'Abrir App.bat', 'Instalar.bat', 'Ler nomes dos jogadores.bat', 'LEIA-ME.txt', 'core/', 'web/', 'recursos/')
 
 
 def _vtuple(v):
