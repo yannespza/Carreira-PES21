@@ -199,7 +199,8 @@ except Exception:
 SO_LEITURA_DESLIGA = {'ao_vivo': False, 'jogo_vivo': False, 'sincronizar_jogo': False, 'card_auxiliar': False,
                       'pes_sem_borda': False, 'pes_sem_borda_admin': False, 'efetivar_transferencias': False,
                       'zerar_patrocinio_novo': False, 'matchday_clima': False, 'matchday_torcida': False,
-                      'forca_no_jogo': False, 'visuais_jogo': False}
+                      'forca_no_jogo': False, 'visuais_jogo': False,
+                      'avisos_no_jogo': False}
 
 
 # botões que gravam no save ou na pasta do jogo: na 5.0 respondem com o aviso de só leitura
@@ -1061,6 +1062,8 @@ class App:
             self.matchday_atualizar()
         except Exception:
             log(traceback.format_exc())
+        if so_leitura.ATIVO:          # 5.0: o resumo para o jogo (pasta GOGOSZ\AppCarreira) fica de fora
+            return
         txt = self.briefing_texto()
         pasta = os.path.join(pj, 'GOGOSZ', 'AppCarreira')
         os.makedirs(pasta, exist_ok=True)
