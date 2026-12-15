@@ -245,7 +245,15 @@ def comparar(save, mem):
     return 1 - len(dif) / max(1, len(a)), trechos
 
 
+PARADO = ('Leitura da memória DESLIGADA (5.0.6): em 15/12/2026 o PES fechou poucos segundos depois que este '
+          'programa começou a ler a memória. O patch protege o jogo contra leitura de fora, então o app não faz mais '
+          'isso. Nada foi alterado no jogo nem no save.')
+
+
 def main():
+    if '--forcar-leitura-memoria' not in sys.argv:
+        diz(PARADO)
+        return
     os.makedirs(DATA, exist_ok=True)
     diz('Leitura da memória do PES (nomes e dados da carreira) —', time.strftime('%d/%m/%Y %H:%M:%S'))
     ids, juniores, save, clube = ids_do_save()

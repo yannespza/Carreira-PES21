@@ -1,5 +1,10 @@
 APP DE CARREIRA 5 - GOGOSZ ULTIMATE (PES 2021)
 
+VERSÃO 5.0.6 (15/12/2026)
+- "Ler nomes dos jogadores.bat" DESLIGADO: o PES fechou segundos depois que a leitura da memória começou (o patch
+  protege o jogo contra leitura de fora). O arquivo agora só mostra um aviso e não abre o jogo. Nada foi
+  alterado no jogo nem no save.
+
 VERSÃO 5.0.5 (15/12/2026)
 - "Ler nomes dos jogadores.bat" agora aproveita a mesma leitura (só leitura, nada muda no jogo) para guardar
   mais coisas em data\memoria, para estudo: a ficha completa de cada jogador, a cópia da carreira que o jogo
