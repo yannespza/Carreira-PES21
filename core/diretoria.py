@@ -11,6 +11,7 @@
 """
 import random
 from .sim import d2s, s2d, _seed
+from . import competicoes
 
 PRAZO_ULTIMATO = 4
 REQ_CONFIANCA, REQ_TORCIDA, REQ_JOGOS = 78, 70, 10     # para outros clubes sondarem o técnico
@@ -98,7 +99,7 @@ def _status_copa(state, meta):
         return None
     ano = meta['ano']
     ps = [p for p in state.get('partidas', []) if temporada(s2d(p['data'])) == ano]
-    passou = any((int(p.get('torneio', 0)) & 1023) in (3, 4) for p in ps)
+    passou = any(competicoes.antigo(p.get('torneio', 0)) in (3, 4) for p in ps)
     return {'status': 'cumprida' if passou else 'em_andamento'}
 
 

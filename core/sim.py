@@ -2,6 +2,7 @@
 O tempo corre na data da carreira (lida do save), não na data real."""
 import random, hashlib, datetime as dt
 from . import mensagens
+from . import competicoes
 from .kits import SLOTS, SLOT_ORDER, FAMILIAS
 
 PORTE_FATOR = {'grande': (1.0, 1.35), 'media': (0.55, 0.9), 'pequena': (0.25, 0.5)}
@@ -134,7 +135,7 @@ COMP_IDS = {17: 'brasileirao', 79: 'serie_b', 23: 'copa_brasil', 2: 'libertadore
 
 
 def comp_de(torneio):
-    return COMP_IDS.get(int(torneio) & 1023)
+    return COMP_IDS.get(competicoes.antigo(torneio))
 COMP_NOMES = {'copa_brasil': 'Copa do Brasil', 'brasileirao': 'Brasileirão', 'serie_b': 'Série B',
               'libertadores': 'Libertadores', 'interclubes': 'Interclubes', 'mundial': 'Super Mundial'}
 TITULO_PESO = {'copa_brasil': 1, 'serie_b': 1, 'brasileirao': 2, 'libertadores': 4, 'interclubes': 6, 'mundial': 10}

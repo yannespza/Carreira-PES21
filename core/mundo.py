@@ -18,6 +18,7 @@ def eur_mi(v):
 # ---------------- textos (banco em textos.py) ----------------
 from .textos import MANCHETES, POSTS_TECNICO, FONTES
 from . import vozes
+from . import competicoes
 from .vozes import PRESIDENTE
 
 ARROBAS_PALMEIRAS = ['@verdao_raiz', '@alviverde_sp', '@palestrino10', '@torcedor_fiel', '@mancha_ofc', '@porco_doido',
@@ -213,7 +214,7 @@ class Mundo:
         """Campeonato de pontos corridos da carreira: o torneio com mais jogos."""
         from collections import Counter
         c = Counter(p['torneio'] for p in self.s.get('partidas', []))
-        ligas = [t for t, _ in c.most_common() if (int(t) & 1023) in (17, 79, 81, 80)]   # Séries A, B, C, D
+        ligas = [t for t, _ in c.most_common() if competicoes.antigo(t) in (17, 79, 81, 80)]   # Séries A, B, C, D
         if ligas:
             return ligas[0]
         return c.most_common(1)[0][0] if c else TORNEIO_LIGA

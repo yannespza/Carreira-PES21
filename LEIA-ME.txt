@@ -1,5 +1,12 @@
 APP DE CARREIRA 5 - GOGOSZ ULTIMATE (PES 2021)
 
+VERSÃO 5.0.2 (15/12/2026) - nomes dos campeonatos
+- O app lê as listas do próprio GOGOSZ Ultimate (placares, árbitros e uniformes de competição) e troca os
+  números pelos nomes: "Liga 29" vira Brasileirão Série A, 213 Campeonato Paulista, 205 Recopa Sul-Americana...
+  Só leitura: nada no jogo é alterado.
+- Prêmios da liga, metas da diretoria e títulos voltam a reconhecer o Brasileirão, a Copa do Brasil e a
+  Libertadores com os números novos do Ultimate.
+
 VERSÃO 5.0.1 (15/12/2026) - nomes dos jogadores
 - Novo "Ler nomes dos jogadores.bat": com o PES aberto e a carreira carregada, ele LÊ a memória do jogo
   (não muda nada) e guarda os nomes em data\nomes_memoria.json. O app passa a mostrar os nomes.

@@ -9,7 +9,7 @@ A tabela de cada liga é montada com os jogos já disputados; quando o jogo tamb
 import struct
 from collections import defaultdict
 
-from . import sumulas, savedata
+from . import sumulas, savedata, competicoes
 
 NOMES = {17: 'Brasileirão Série A', 79: 'Brasileirão Série B', 81: 'Brasileirão Série C', 80: 'Brasileirão Série D',
          23: 'Copa do Brasil', 86: 'Supercopa do Brasil', 2: 'Libertadores · fase prévia', 3: 'Libertadores',
@@ -22,6 +22,18 @@ PAISES = {'Brasil': 'Brasil', 'Argentina': 'Argentina', 'Colombia': 'Colômbia',
           'Chile': 'Chile', 'Venezuela': 'Venezuela', 'Paraguai': 'Paraguai', 'Paraguay': 'Paraguai',
           'Franca': 'França', 'France': 'França'}
 LETRAS = 'ABCDEFGHIJKLMNOP'
+
+
+def nome_comp(cid):
+    """5.0: com as listas do GOGOSZ Ultimate carregadas (competicoes.py), o nome vem delas (os números do
+    Ultimate são outros: 29 = Brasileirão, 17 = Premier League); sem elas, a lista antiga."""
+    if competicoes.NOMES:
+        return competicoes.nome(cid)
+    return NOMES.get(cid)
+
+
+def peso_comp(cid, nome_):
+    return competicoes.peso(nome_) if competicoes.NOMES else PESO.get(cid, 50)
 
 
 def partidas_todas(data: bytes):
@@ -134,9 +146,9 @@ def ler(data: bytes, team_id, nomes=None, mapa=None):
             fases = [{'nome': f'Fase {i + 1}', 'jogos': f} for i, f in enumerate(fases)]
             if fases:
                 fases[-1]['nome'] = 'Final' if len(fases[-1]['jogos']) <= 2 and len(fases) > 1 else fases[-1]['nome']
-        pais = 'Brasil' if cid in (17, 79, 80, 81, 23, 86) else _pais(times, mapa)
-        if cid in NOMES:
-            nm = NOMES[cid]
+        pais = 'Brasil' if (cid in (17, 79, 80, 81, 23, 86) and not competicoes.NOMES) else _pais(times, mapa)
+        if nome_comp(cid):
+            nm = nome_comp(cid)
         else:
             nm = f"{'Liga' if tipo == 'liga' else 'Copa' if tipo == 'mata' and len(js) > 2 else 'Supercopa' if len(js) <= 2 else 'Torneio'}" \
                  f"{' — ' + pais if pais else f' {cid}'}"
@@ -149,9 +161,9 @@ def ler(data: bytes, team_id, nomes=None, mapa=None):
                       'fases': [{'nome': f['nome'], 'jogos': [_jogo(p, nome) for p in f['jogos']]} for f in fases],
                       'jogos_total': len(js), 'jogados': sum(p['jogada'] for p in js),
                       'meus_jogos': [_jogo(p, nome) for p in js if team_id in (p['m'], p['v'])]})
-    comps.sort(key=lambda c: (not c['meu'], PESO.get(c['id'], 50), c['pais'] != 'Brasil', c['pais'], c['nome']))
+    comps.sort(key=lambda c: (not c['meu'], peso_comp(c['id'], c['nome']), c['pais'] != 'Brasil', c['pais'], c['nome']))
     meus = [p for p in todas if team_id in (p['m'], p['v'])]
-    proximos = [dict(_jogo(p, nome), comp=NOMES.get(p['comp']) or next((c['nome'] for c in comps if c['id'] == p['comp']), ''))
+    proximos = [dict(_jogo(p, nome), comp=nome_comp(p['comp']) or next((c['nome'] for c in comps if c['id'] == p['comp']), ''))
                 for p in meus if not p['jogada']][:12]
     return comps, proximos
 

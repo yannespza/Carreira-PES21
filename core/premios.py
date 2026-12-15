@@ -3,6 +3,7 @@ seleção do campeonato (4-3-3) e revelação (até 21 anos).
 
 Rodada = jogos da liga agrupados pela semana. Quando um jogador do seu clube é craque da rodada, a imprensa noticia
 com os números e a torcida comenta; quem perde espaço na seleção não gera nada."""
+from . import competicoes
 import datetime as dt
 
 LIGAS = {17: 'Série A', 79: 'Série B', 81: 'Série C', 80: 'Série D'}
@@ -25,11 +26,11 @@ def calcular(partidas, team_id, nomes, clubes, idades=None, liga=None):
     if liga is None:
         cont = {}
         for p in meus:
-            c = p['torneio'] & 1023
+            c = competicoes.antigo(p['torneio'])
             if c in LIGAS:
                 cont[c] = cont.get(c, 0) + 1
         liga = max(cont, key=cont.get) if cont else 17
-    jogos = [p for p in partidas if p['torneio'] & 1023 == liga]
+    jogos = [p for p in partidas if competicoes.antigo(p['torneio']) == liga]
     tab = {}
     rodadas = {}
     for p in jogos:

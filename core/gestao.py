@@ -7,6 +7,7 @@ from .sim import d2s, s2d, fmt_eur, _seed, TITULO_PESO, COMP_NOMES
 # cada resposta: texto, tom (rosto do técnico), efeito na torcida, efeito na diretoria e o estilo da resposta.
 # O estilo mexe no vestiário (vestiario.coletiva) e na relação com a imprensa (REACAO abaixo).
 from .coletiva_perguntas import PERGUNTAS   # banco de perguntas (só texto)
+from . import competicoes
 
 # como cada jornalista recebe cada estilo de resposta (os outros estilos ele critica)
 APROVA = {'duarte': {'culpa', 'humilde'}, 'ferraz': {'culpa', 'humilde', 'proteger'},
@@ -171,7 +172,7 @@ class Gestao:
         r = random.Random(_seed('col', partida['chave']))
         adv = nomes(adv_id)
         gp, gc = (partida['gm'], partida['gv']) if casa else (partida['gv'], partida['gm'])
-        cod = int(partida.get('torneio') or 0) & 1023
+        cod = competicoes.antigo(partida.get('torneio'))
         from .campeonatos import NOMES as NOMES_COMP
         v = {'adv': adv, 'placar': f'{gp} x {gc}', 'comp': NOMES_COMP.get(cod, 'copa').split(' · ')[0],
              'jogador': '', 'pos': '', 'seq': ''}
@@ -554,12 +555,12 @@ class Gestao:
         ps = sorted(self.s.get('partidas', []), key=lambda p: p['data'])
         feitos = {(t['comp'], t['data'][:4]) for t in self.g.get('titulos', [])}
         for i, p in enumerate(ps):
-            base = int(p.get('torneio', 0)) & 1023
+            base = competicoes.antigo(p.get('torneio', 0))
             comp = None
             if base == 4 and p['res'] == 'V':
                 comp = 'libertadores'
             elif base == 1 and p['res'] == 'V':
-                depois = [q for q in ps[i + 1:] if (int(q.get('torneio', 0)) & 1023) == 1]
+                depois = [q for q in ps[i + 1:] if competicoes.antigo(q.get('torneio', 0)) == 1]
                 if not depois and (dia - s2d(p['data'])).days >= 20:
                     comp = 'interclubes'
             if comp and (comp, p['data'][:4]) not in feitos:

@@ -13,7 +13,7 @@ from core import jogovivo, imprensa_jogadores, janela_pes, backup_jogo
 from core import mundo_vivo, mecanicas, piloto, negocios_ml, vozes, card_pes
 from core import comissao, gestao_elenco, clube_eventos, premios, matchday, cidades, tribunal, dossie, fadiga, forca, bilheteria, museu, olheiros, financas_clubes, conselho
 from core.logos import LogoBank
-from core import so_leitura
+from core import so_leitura, competicoes
 
 # 4.17.2: era 8765, a mesma do HS3 Companion (app do Hunting Simulator 3). Com um aberto, abrir o outro mostrava a
 # janela do primeiro. Cada app tem a sua porta agora.
@@ -229,6 +229,19 @@ def aplicar_so_leitura():
 
 
 aplicar_so_leitura()
+try:
+    competicoes.carregar(CFG.get('pasta_jogo'))       # 5.0: nomes das competições pelas listas do Ultimate
+except Exception:
+    pass
+
+
+def nome_torneio(t, padrao=None):
+    """Nome da competição pelo número do save: listas do Ultimate primeiro, depois a lista antiga do app."""
+    if competicoes.NOMES:
+        return competicoes.nome(t, padrao)
+    return TORNEIOS.get(int(t) & 1023, padrao)
+
+
 TORNEIOS = {17: 'Brasileirão', 79: 'Série B', 81: 'Série C', 80: 'Série D', 23: 'Copa do Brasil',
             86: 'Supercopa do Brasil', 2: 'Libertadores', 3: 'Libertadores', 4: 'Libertadores (final)',
             5: 'Sudamericana', 6: 'Sudamericana (final)', 7: 'Recopa', 1: 'Intercontinental'}
@@ -1382,6 +1395,7 @@ class App:
                 log(traceback.format_exc())
             self._fin_delta(st, car)
             try:
+                competicoes.carregar(CFG.get('pasta_jogo'))       # só relê se as listas do patch mudaram
                 nm_save = savedata.nomes_clubes(bytes(car.sf.data))
                 nomes_c = {**{k: v.title() for k, v in nm_save.items()}, **self.names}
                 self.nomes_clubes_save = nomes_c
@@ -4539,9 +4553,9 @@ class App:
         if not e:
             return None
         nm = lambda i: self.names.get(i, f'Time {i}')
-        jog = [{**j, 'pendurado': [TORNEIOS.get(t, 'copa') for t in j.get('pendurado', [])]} for j in e.get('jogadores', [])]
+        jog = [{**j, 'pendurado': [nome_torneio(t, 'copa') for t in j.get('pendurado', [])]} for j in e.get('jogadores', [])]
         return {**e, 'jogadores': jog, 'sumulas': [{**p, 'mandante_nome': nm(p['mandante']), 'visitante_nome': nm(p['visitante']),
-                                  'torneio_nome': TORNEIOS.get(p['torneio'] & 1023, f"Torneio {p['torneio']}")}
+                                  'torneio_nome': nome_torneio(p['torneio'], f"Torneio {p['torneio']}")}
                                  for p in e['sumulas']]}
 
     # ----- visão para a interface -----
@@ -4552,7 +4566,7 @@ class App:
         partidas = []
         for p in st.get('partidas', [])[-10:]:
             partidas.append({**p, 'mandante_nome': nm(p['mandante']), 'visitante_nome': nm(p['visitante']),
-                             'torneio_nome': TORNEIOS.get(p['torneio'] & 1023, 'Copa')})
+                             'torneio_nome': nome_torneio(p['torneio'], 'Copa')})
         empresas = []
         for n, e in sorted(st.get('empresas', {}).items()):
             empresas.append({'nome': n, **e, 'global': sim.e_global(n, e), 'ref': sim.REFERENCIAS.get(n)})
@@ -4569,7 +4583,7 @@ class App:
             'atratividade': eng.atratividade() if eng else None, 'forma': eng.forma() if eng else '',
             'partidas': partidas[::-1], 'tabela': st.get('tabela'),
             'linha_tempo': [{**p, 'mandante_nome': nm(p['mandante']), 'visitante_nome': nm(p['visitante']),
-                             'torneio_nome': TORNEIOS.get(p['torneio'] & 1023, f"Torneio {p['torneio']}")}
+                             'torneio_nome': nome_torneio(p['torneio'], f"Torneio {p['torneio']}")}
                             for p in st.get('partidas', [])[-30:]],
             'gestao': self.gestao_view(), 'cores': self.cores_time(), 'carreira': self.carreira_view(),
             'ofertas': [o for o in st.get('ofertas', []) if o['status'] in ('aberta', 'aguardando')],
@@ -5164,6 +5178,10 @@ class H(BaseHTTPRequestHandler):
                 CFG.pop('save_escolhido', None)
             jsave(os.path.join(DATA, 'config.json'), CFG)
             aplicar_so_leitura()
+            try:
+                competicoes.carregar(CFG.get('pasta_jogo'))
+            except Exception:
+                pass
             self.send(200, {'ok': True})
             reiniciar()
             return
