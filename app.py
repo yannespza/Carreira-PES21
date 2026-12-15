@@ -453,7 +453,8 @@ class App:
         kits.usar_time(t)
         log('clube da carreira:', t['nome'], tid, '| uniformes:', len(t['variantes']),
             '| preparado' if t.get('preparado') else '| precisa preparar')
-        if not t.get('preparado') and not so_leitura.ATIVO:     # 5.0: uniformes ficam fora
+        if not t.get('preparado'):
+            # lê o uniforme do jogo e grava a cópia limpa só na pasta do app (a trava de só leitura protege o jogo)
             self.preparar_time()
 
     def preparar_time(self, so_detectar=False):
@@ -4808,6 +4809,11 @@ class H(BaseHTTPRequestHandler):
                                            'meu': A.tid()})
             if u.path == '/escudo.png':
                 b = A.escudo_png()
+                if not b and A.time:        # uniformes ainda não preparados: usa o escudo do patch, como dos outros
+                    try:
+                        b = escudos.png(DATA, CFG.get('pasta_jogo', ''), A.mapa, A.time['id'], log)
+                    except Exception:
+                        b = None
                 return self.send(200, b, 'image/png') if b else self.send(404, {'erro': 'sem escudo'})
             if u.path.startswith('/logo/'):
                 nome = unquote(u.path[6:])

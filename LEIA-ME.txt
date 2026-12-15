@@ -1,5 +1,11 @@
 APP DE CARREIRA 5 - GOGOSZ ULTIMATE (PES 2021)
 
+VERSÃO 5.0.4 (15/12/2026)
+- Escudo do seu clube volta a aparecer (vem do patch, como o dos outros clubes, enquanto os uniformes não
+  estão preparados no app).
+- O app volta a preparar a cópia dos uniformes do clube na PRÓPRIA pasta (para mostrar os patrocínios na tela);
+  a pasta do jogo continua intocada.
+
 VERSÃO 5.0.3 (15/12/2026)
 - O resumo do jogo e os avisos para dentro do PES (pasta GOGOSZ\AppCarreira) ficam desligados no modo só
   leitura. Antes a trava barrava e o registro enchia de erro a cada leitura.
