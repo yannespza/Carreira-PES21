@@ -13,6 +13,7 @@ from core import jogovivo, imprensa_jogadores, janela_pes, backup_jogo
 from core import mundo_vivo, mecanicas, piloto, negocios_ml, vozes, card_pes
 from core import comissao, gestao_elenco, clube_eventos, premios, matchday, cidades, tribunal, dossie, fadiga, forca, bilheteria, museu, olheiros, financas_clubes, conselho
 from core.logos import LogoBank
+from core import so_leitura
 
 # 4.17.2: era 8765, a mesma do HS3 Companion (app do Hunting Simulator 3). Com um aberto, abrir o outro mostrava a
 # janela do primeiro. Cada app tem a sua porta agora.
@@ -190,6 +191,44 @@ try:
     preparar_config()
 except Exception:
     pass
+
+# ---------------- 5.0 (GOGOSZ Ultimate): só leitura ----------------
+# Tudo o que mexia no jogo (Lua na memória, kits, clima/torcida, janela sem borda, card por cima do PES)
+# ou gravava no save (dinheiro, energia, formação, transferências, verba) fica desligado até ser testado
+# com o Ultimate. A trava de core/so_leitura.py recusa qualquer escrita nas pastas do jogo e dos saves.
+SO_LEITURA_DESLIGA = {'ao_vivo': False, 'jogo_vivo': False, 'sincronizar_jogo': False, 'card_auxiliar': False,
+                      'pes_sem_borda': False, 'pes_sem_borda_admin': False, 'efetivar_transferencias': False,
+                      'zerar_patrocinio_novo': False, 'matchday_clima': False, 'matchday_torcida': False,
+                      'forca_no_jogo': False, 'visuais_jogo': False}
+
+
+# botões que gravam no save ou na pasta do jogo: na 5.0 respondem com o aviso de só leitura
+SO_LEITURA_ROTAS = {'/api/orcamento/redistribuir', '/api/kits/aplicar', '/api/kits/testar', '/api/ingame/atualizar',
+                    '/api/sistema/pes_sem_borda', '/api/sistema/pes_sem_borda_admin', '/api/sistema/restaurar',
+                    '/api/sistema/slot_teste', '/api/sistema/slot_principal', '/api/sistema/backup',
+                    '/api/sistema/memoria', '/api/sistema/confirmar', '/api/fadiga/forca', '/api/dm/no_jogo',
+                    '/api/card/teste', '/api/mercado/acertar_teste', '/api/time/limpar',
+                    '/api/estudio/salvar', '/api/estudio/remover'}
+
+
+def aplicar_so_leitura():
+    if not so_leitura.ATIVO:
+        return
+    mudou = any(CFG.get(k) != v for k, v in SO_LEITURA_DESLIGA.items())
+    CFG.update(SO_LEITURA_DESLIGA)
+    if not CFG.get('backup_ultimate'):
+        CFG['backup_ultimate'] = {'pulado': 'versão 5.0 só leitura'}   # o backup antigo copiava a pasta do jogo
+        mudou = True
+    pastas = [CFG.get('pasta_jogo'), CFG.get('pasta_saves'), CFG.get('pasta_kits')]
+    so_leitura.proteger([p for p in pastas if p], liberar=[APP_DIR])
+    if mudou:
+        try:
+            jsave(os.path.join(DATA, 'config.json'), CFG)
+        except Exception:
+            pass
+
+
+aplicar_so_leitura()
 TORNEIOS = {17: 'Brasileirão', 79: 'Série B', 81: 'Série C', 80: 'Série D', 23: 'Copa do Brasil',
             86: 'Supercopa do Brasil', 2: 'Libertadores', 3: 'Libertadores', 4: 'Libertadores (final)',
             5: 'Sudamericana', 6: 'Sudamericana (final)', 7: 'Recopa', 1: 'Intercontinental'}
@@ -317,14 +356,14 @@ class App:
             except Exception:
                 log(traceback.format_exc())
         # módulos de pesquisa antigos (busca de estatísticas e leitor de memória): saem do jogo
-        if CFG.get('pasta_jogo') and os.path.isdir(os.path.join(CFG.get('pasta_jogo', ''), 'modules')):
+        if not so_leitura.ATIVO and CFG.get('pasta_jogo') and os.path.isdir(os.path.join(CFG.get('pasta_jogo', ''), 'modules')):
             for mod_ in ('AppCarreiraCaptura.lua', 'AppCarreiraMemoria.lua'):
                 try:
                     ingame.remover_modulo(CFG.get('pasta_jogo', ''), mod_, os.path.join(DATA, 'backups_save'), log)
                 except Exception:
                     log(traceback.format_exc())
         # o instalador do patch reescreve o sider.ini; recoloca o módulo do visual do estádio (gramado, faixas)
-        if CFG.get('pasta_jogo') and os.path.isdir(os.path.join(CFG.get('pasta_jogo', ''), 'modules')):
+        if not so_leitura.ATIVO and CFG.get('pasta_jogo') and os.path.isdir(os.path.join(CFG.get('pasta_jogo', ''), 'modules')):
             try:
                 ingame.instalar_modulo(CFG.get('pasta_jogo', ''), os.path.join(DATA, 'backups_save'), log)
             except Exception:
@@ -342,7 +381,12 @@ class App:
         return self.time['id'] if self.time else CFG.get('time_id', 137)
 
     def clube(self):
-        return self.time['nome'] if self.time else CFG.get('clube', 'Palmeiras')
+        if not self.time:
+            return CFG.get('clube', 'Palmeiras')
+        nome = self.time['nome']
+        if re.fullmatch(r'Time \d+', nome or ''):      # 5.0: sem o map.txt do kitserver, o nome vem do save
+            nome = (self.names or {}).get(self.time['id']) or (CFG.get('clube') if self.time['id'] == CFG.get('time_id') else None) or nome
+        return nome
 
     def resolver_time(self, clube, data):
         """Descobre o id do clube pelo nome que aparece no save (confere com os dados da carreira)."""
@@ -367,7 +411,7 @@ class App:
         kits.usar_time(t)
         log('clube da carreira:', t['nome'], tid, '| uniformes:', len(t['variantes']),
             '| preparado' if t.get('preparado') else '| precisa preparar')
-        if not t.get('preparado'):
+        if not t.get('preparado') and not so_leitura.ATIVO:     # 5.0: uniformes ficam fora
             self.preparar_time()
 
     def preparar_time(self, so_detectar=False):
@@ -537,6 +581,8 @@ class App:
     def trava_gravacao(self, caminho=None):
         """Motivo para não gravar no save agora (ou None). Com uma partida em andamento o jogo segura a
         carreira na memória e grava por cima depois: o app espera o fim do jogo e tenta de novo sozinho."""
+        if so_leitura.ATIVO:
+            return so_leitura.MOTIVO
         if self.partida_ao_vivo():
             return 'Partida em andamento no PES: o app grava no save quando o jogo acabar.'
         return None
@@ -545,7 +591,10 @@ class App:
         """Selo do topo da tela."""
         aberto = self.game_running()
         teste = self.no_slot_teste()
-        if self.partida_ao_vivo():
+        if so_leitura.ATIVO:
+            s = {'cor': 'azul', 'texto': ('PES aberto · ' if aberto else '') + 'Só leitura: o app não grava no save nem no jogo',
+                 'so_leitura': True}
+        elif self.partida_ao_vivo():
             s = {'cor': 'vermelho', 'texto': 'Partida em andamento · gravação em espera'}
         elif aberto or self.vivo_estado().get('aberto'):
             v = self.vivo_estado()
@@ -848,7 +897,7 @@ class App:
         pj = CFG.get('pasta_jogo') or ''
         ligado = CFG.get('forca_no_jogo', True)
         md['forca'] = {'valor': f, 'motivos': mot, 'ligado': ligado, 'nossa': nf, 'motivos_nossa': nmot}
-        if pj and os.path.isdir(os.path.join(pj, 'modules')):
+        if pj and not so_leitura.ATIVO and os.path.isdir(os.path.join(pj, 'modules')):
             if ligado:
                 forca.instalar(pj, os.path.join(DATA, 'backups_save'), log)
                 casa_f, fora_f = (nf, f) if not fora else (f, nf)
@@ -1076,6 +1125,8 @@ class App:
 
     def gravacao_liberada(self, tipo):
         """Gravação nova (ainda não testada no jogo): só no espaço de teste até você confirmar que funcionou."""
+        if so_leitura.ATIVO:
+            raise ValueError(so_leitura.MOTIVO)
         if tipo in CONFIRMADAS_NO_JOGO or tipo in CFG.get('gravacoes_confirmadas', []) or self.no_slot_teste():
             return
         raise ValueError('Essa gravação ainda não foi testada no jogo. Crie o espaço de teste na aba Sistema, '
@@ -1305,6 +1356,9 @@ class App:
                 nm_save = savedata.nomes_clubes(bytes(car.sf.data))
                 nomes_c = {**{k: v.title() for k, v in nm_save.items()}, **self.names}
                 self.nomes_clubes_save = nomes_c
+                # 5.0: no Ultimate o map.txt do kitserver é cifrado; os nomes dos clubes vêm do próprio save
+                for k_, v_ in nomes_c.items():
+                    self.names.setdefault(k_, v_)
                 self.campeonatos, st['proximos'] = campeonatos.ler(bytes(car.sf.data), car.team_id or self.tid(),
                                                                    nomes_c, self.mapa)
             except Exception:
@@ -4122,6 +4176,8 @@ class App:
         st['fin_base'] = {'data': data, 'mtime': car.mtime, **{k: novo.get(k) for k in self.FIN_CHAVES}}
 
     def aplicar_creditos(self):
+        if so_leitura.ATIVO:          # 5.0: nada vai para o save (pendências ficam guardadas na ficha do app)
+            return
         pend = self.engine.pagamentos_pendentes()
         multas = [m for m in self.state.get('multas', []) if m['status'] == 'pendente']
         z = self.state.get('zerar_pat')
@@ -4331,6 +4387,8 @@ class App:
         return (mud or ['atualização dos uniformes']) + desenho
 
     def aplicar_kits(self):
+        if so_leitura.ATIVO:
+            raise ValueError(so_leitura.MOTIVO)
         if self.kit_thread and self.kit_thread.is_alive():
             raise ValueError('Os uniformes já estão sendo gravados. Aguarde terminar.')
         if not self.time or not self.time.get('preparado'):
@@ -4378,6 +4436,8 @@ class App:
 
     def kits_conferir(self):
         """Se outro programa (o instalador do patch) trocou as texturas que o app gravou, grava de novo."""
+        if so_leitura.ATIVO:
+            return
         if time.time() < getattr(self, '_kits_conf_t', 0):
             return
         self._kits_conf_t = time.time() + 60
@@ -4827,6 +4887,11 @@ class H(BaseHTTPRequestHandler):
             return self.send(403, {'erro': 'Acesso pela rede só com o link do celular.'})
         n = int(self.headers.get('Content-Length') or 0)
         body = json.loads(self.rfile.read(n) or b'{}')
+        if so_leitura.ATIVO and (u.path in SO_LEITURA_ROTAS or u.path.startswith('/api/escalacao')):
+            return self.send(409, {'erro': so_leitura.MOTIVO})
+        if so_leitura.ATIVO and u.path == '/api/diretor/pedido' and body.get('tipo') in ('mover', 'aporte'):
+            return self.send(409, {'erro': 'No GOGOSZ Ultimate a verba é remanejada no próprio jogo (Gestão Financeira → '
+                                           'Realocação). Em modo só leitura o app não mexe no dinheiro do save.'})
         if u.path == '/api/celular':
             ativo = bool(body.get('ativo'))
             CFG['celular'] = ativo
@@ -5069,6 +5134,7 @@ class H(BaseHTTPRequestHandler):
             if mudou_saves:
                 CFG.pop('save_escolhido', None)
             jsave(os.path.join(DATA, 'config.json'), CFG)
+            aplicar_so_leitura()
             self.send(200, {'ok': True})
             reiniciar()
             return
@@ -5588,6 +5654,7 @@ def _versao():
 
 VERSAO = _versao()
 REPO = 'yannespza/Carreira-PES21'
+RAMO = 'ultimate'   # 5.0: a versão do GOGOSZ Ultimate atualiza só por este ramo (a 4.x fica na main)
 ARQUIVOS_CODIGO = ('app.py', 'versao.txt', 'Abrir App.bat', 'Instalar.bat', 'LEIA-ME.txt', 'core/', 'web/', 'recursos/')
 
 
@@ -5603,7 +5670,7 @@ def _ultimo_commit():
     A API do GitHub só aceita 60 perguntas por hora de cada internet (04/12: o limite acabou e o app não atualizava);
     se ela recusar, devolve None e quem chamou usa o caminho sem a API."""
     import urllib.request
-    req = urllib.request.Request(f'https://api.github.com/repos/{REPO}/commits/main',
+    req = urllib.request.Request(f'https://api.github.com/repos/{REPO}/commits/{RAMO}',
                                  headers={'Accept': 'application/vnd.github.sha', 'User-Agent': 'CarreiraPES21'})
     try:
         with urllib.request.urlopen(req, timeout=8) as r:
@@ -5626,7 +5693,7 @@ def checar_atualizacao(forcar=False):
         return r
     sha = _ultimo_commit()
     url = (f'https://raw.githubusercontent.com/{REPO}/{sha}/versao.txt' if sha else
-           f'https://raw.githubusercontent.com/{REPO}/main/versao.txt?t={int(time.time())}')
+           f'https://raw.githubusercontent.com/{REPO}/{RAMO}/versao.txt?t={int(time.time())}')
     with urllib.request.urlopen(urllib.request.Request(url, headers={'User-Agent': 'CarreiraPES21'}), timeout=8) as r:
         nova = r.read().decode().strip()
     res = {'atual': VERSAO, 'nova': nova, 'tem': _vtuple(nova) > _vtuple(VERSAO), 'sha': sha}
@@ -5638,7 +5705,7 @@ def atualizar():
     """Baixa a versão nova do GitHub, guarda a atual em data/versoes e troca só os arquivos de código."""
     import urllib.request, zipfile, shutil
     sha = _ultimo_commit()
-    url = f'https://github.com/{REPO}/archive/' + (f'{sha}.zip' if sha else 'refs/heads/main.zip')
+    url = f'https://github.com/{REPO}/archive/' + (f'{sha}.zip' if sha else f'refs/heads/{RAMO}.zip')
     with urllib.request.urlopen(url, timeout=60) as r:
         blob = r.read()
     z = zipfile.ZipFile(io.BytesIO(blob))

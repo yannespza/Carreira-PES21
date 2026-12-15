@@ -7,7 +7,7 @@ Sócios: a quantidade sobe com vitórias, clássicos vencidos e liderança, e ca
 """
 import random
 
-COTACAO = 4.3          # R$ por euro (cotação do jogo)
+COTACAO = 6.0          # R$ por euro (cotação do jogo; GOGOSZ Ultimate: R$ = € x 6, conferido na Gestão Financeira)
 FAIXAS = {
     'popular': {'nome': 'Popular', 'preco': 35, 'ocup': (0.85, 1.00), 'humor': (4, 2, 0)},
     'padrao': {'nome': 'Padrão', 'preco': 65, 'ocup': (0.65, 0.85), 'humor': (3, 0, -2)},

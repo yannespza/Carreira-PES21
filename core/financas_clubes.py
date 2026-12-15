@@ -11,7 +11,7 @@ Nada aqui grava no save."""
 import json, os
 
 ARQ = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'clubes_financas_2025.json')
-COTACAO = 4.3          # R$ por euro, a mesma do jogo
+COTACAO = 6.0          # R$ por euro, a mesma do jogo (GOGOSZ Ultimate)
 _cache = None
 
 

@@ -1,7 +1,23 @@
+APP DE CARREIRA 5 - GOGOSZ ULTIMATE (PES 2021)
+
+VERSÃO 5.0.0 (15/12/2026) - primeira versão para o GOGOSZ Ultimate, em MODO SÓ LEITURA
+- É um app separado do antigo (4.52.1, do patch anterior). Atalho: "Carreira PES 21 Ultimate".
+  Os dois usam o mesmo endereço no PC: abra um de cada vez.
+- O app lê o save e mostra tudo (finanças, elenco, contratos, lesões, jogos, tabelas, imprensa, torcida...),
+  mas NÃO grava nada no save nem na pasta do jogo. O selo do topo fica azul: "Só leitura".
+- Desligado por enquanto: remanejar verba e verba extra (o jogo faz em Gestão Financeira → Realocação),
+  transferências, dinheiro/energia/formação/escalação no save, uniformes, clima e torcida no estádio,
+  scripts no jogo (memória, força, faixas), janela sem borda e card por cima do PES.
+- Moeda: R$ = € x 6, a mesma conta da tela de finanças do Ultimate.
+- Nomes dos clubes vêm do próprio save. Nomes dos jogadores ainda não (ficam no banco de dados do patch).
+- Atualiza sozinho por um ramo próprio no GitHub, sem mexer no app antigo.
+
+---------------------------------------------------------------------------------------------------
+
 APP DE CARREIRA - PATROCÍNIOS (PES 2021 / GOGOSZ)
 
 INSTALAR (uma vez só): dois cliques em "Instalar.bat".
-- Ele instala os componentes e cria o atalho "Carreira PES 21" na Área de Trabalho e no Menu Iniciar.
+- Ele instala os componentes e cria o atalho "Carreira PES 21 Ultimate" na Área de Trabalho e no Menu Iniciar.
 - Depois disso, abra sempre pelo atalho: o app abre numa janela própria, sem a tela preta.
 - Para fechar o app de verdade, use o botão ⏻ no canto superior direito.
 - "Abrir App.bat" continua funcionando (abre com a janela preta, útil se algo der errado).

@@ -1,6 +1,6 @@
 @echo off
 chcp 65001 >nul
-title App de Carreira - PES 2021
+title App de Carreira 5 - GOGOSZ Ultimate
 cd /d "%~dp0"
 py -c "import numpy, PIL, etcpak" 2>nul
 if errorlevel 1 (
